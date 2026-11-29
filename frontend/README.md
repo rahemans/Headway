@@ -1,4 +1,4 @@
-# Transit Reliability Lab
+# Headway
 
 A browser-based explorer for scheduled Dallas–Fort Worth rail routes and stations. The frontend uses React, TypeScript, Vite, Tailwind CSS v4, and MapLibre GL JS.
 

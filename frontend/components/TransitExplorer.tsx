@@ -258,7 +258,7 @@ export default function TransitExplorer() {
         <div className="brand">
           <div className="brand-mark"><Icon name="train" /></div>
           <div>
-            <h1>Transit Reliability Lab</h1>
+            <h1>Headway</h1>
             <span>Dallas–Fort Worth rail</span>
           </div>
         </div>

@@ -1,5 +1,5 @@
 {
-  "name": "transit-reliability-ui",
+  "name": "headway",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -19,10 +19,10 @@
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "6.1.2",
     "postcss": "^8.5.0",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.9.0",
-    "@vitejs/plugin-react": "6.1.2",
     "vite": "8.3.5"
   },
   "type": "module"
