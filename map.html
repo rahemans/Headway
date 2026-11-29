@@ -1,0 +1,165 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Transit Reliability Lab</title>
+
+    <link
+        href="https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.css"
+        rel="stylesheet"
+    />
+
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+        }
+
+        #map {
+            width: 100%;
+            height: 100vh;
+        }
+
+        .map-title {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 1;
+            background: white;
+            padding: 15px 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px #0002;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="map-title">
+        <strong>Transit Reliability Lab</strong>
+        <div>DFW Rail Network</div>
+    </div>
+
+    <div id="map"></div>
+
+    <script type="module">
+        import * as maplibregl from
+            "https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.mjs";
+
+        // Initialize the map
+        const map = new maplibregl.Map({
+            container: "map",
+            style: "https://tiles.openfreemap.org/styles/bright",
+            center: [-96.85, 32.85],
+            zoom: 9.5
+        });
+
+        // Add navigation controls
+        map.addControl(
+            new maplibregl.NavigationControl(),
+            "top-right"
+        );
+
+        // Load map data
+        map.on("load", () => {
+
+            // Load rail route geometry
+            map.addSource("rail-routes", {
+                type: "geojson",
+                data: "./rail_routes.geojson"
+            });
+
+            // Draw colored rail routes
+            map.addLayer({
+                id: "rail-routes",
+                type: "line",
+                source: "rail-routes",
+                layout: {
+                    "line-join": "round",
+                    "line-cap": "round"
+                },
+                paint: {
+                    "line-color": ["get", "color"],
+                    "line-width": 4,
+                    "line-opacity": 0.9
+                }
+            });
+
+            // Load rail station data
+            map.addSource("rail-stations", {
+                type: "geojson",
+                data: "./rail_stations.geojson"
+            });
+
+            // Draw station markers
+            map.addLayer({
+                id: "rail-stations",
+                type: "circle",
+                source: "rail-stations",
+                paint: {
+                    "circle-radius": 5,
+                    "circle-color": "#ffffff",
+                    "circle-stroke-color": "#1f2937",
+                    "circle-stroke-width": 1.5
+                }
+            });
+
+            // Display station details when clicked
+            map.on("click", "rail-stations", (event) => {
+                const station = event.features?.[0];
+
+                if (!station) {
+                    return;
+                }
+
+                const rawLines = station.properties.lines;
+
+                const lines = typeof rawLines === "string"
+                    ? JSON.parse(rawLines)
+                    : rawLines;
+
+                new maplibregl.Popup()
+                    .setLngLat(station.geometry.coordinates)
+                    .setText(
+                        station.properties.name +
+                        " | Lines: " + lines.join(", ")
+                    )
+                    .addTo(map);
+            });
+
+            // Display route name when clicked
+            map.on("click", "rail-routes", (event) => {
+                const feature = event.features?.[0];
+
+                if (!feature) {
+                    return;
+                }
+
+                new maplibregl.Popup()
+                    .setLngLat(event.lngLat)
+                    .setText(feature.properties.line + " Line")
+                    .addTo(map);
+            });
+
+            // Station hover effect
+            map.on("mouseenter", "rail-stations", () => {
+                map.getCanvas().style.cursor = "pointer";
+            });
+
+            map.on("mouseleave", "rail-stations", () => {
+                map.getCanvas().style.cursor = "";
+            });
+
+            // Rail route hover effect
+            map.on("mouseenter", "rail-routes", () => {
+                map.getCanvas().style.cursor = "pointer";
+            });
+
+            map.on("mouseleave", "rail-routes", () => {
+                map.getCanvas().style.cursor = "";
+            });
+        });
+    </script>
+</body>
+</html>

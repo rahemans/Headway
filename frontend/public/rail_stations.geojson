@@ -1,0 +1,1533 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "13659",
+        "name": "ZOO STATION",
+        "lines": [
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.812896,
+          32.740771
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "15262",
+        "name": "8TH & CORINTH STATION",
+        "lines": [
+          "BLUE",
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.798474,
+          32.748082
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "15913",
+        "name": "WESTMORELAND STATION",
+        "lines": [
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.871727,
+          32.719758
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "16083",
+        "name": "MORRELL STATION",
+        "lines": [
+          "BLUE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.802604,
+          32.73986
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "21030",
+        "name": "ILLINOIS TC/STATION",
+        "lines": [
+          "BLUE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.805162,
+          32.723302
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "21210",
+        "name": "HAMPTON STATION",
+        "lines": [
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.855532,
+          32.726333
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "22729",
+        "name": "CEDARS STATION",
+        "lines": [
+          "BLUE",
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.793253,
+          32.768574
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "22730",
+        "name": "TYLER VERNON STATION",
+        "lines": [
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.83839,
+          32.73314
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "22747",
+        "name": "CONVENTION CENTER STATION",
+        "lines": [
+          "BLUE",
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.802992,
+          32.772481
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "22748",
+        "name": "EBJ UNION STATION",
+        "lines": [
+          "BLUE",
+          "RED",
+          "TRE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.808201,
+          32.776208
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "22749",
+        "name": "WEST END STATION",
+        "lines": [
+          "BLUE",
+          "GREEN",
+          "ORANGE",
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.805443,
+          32.780915
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "22750",
+        "name": "AKARD STATION",
+        "lines": [
+          "BLUE",
+          "GREEN",
+          "ORANGE",
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.800633,
+          32.781893
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "22751",
+        "name": "ST PAUL STATION",
+        "lines": [
+          "BLUE",
+          "GREEN",
+          "ORANGE",
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.797026,
+          32.784296
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "22752",
+        "name": "PEARL/ARTS DISTRICT STATION",
+        "lines": [
+          "BLUE",
+          "GREEN",
+          "ORANGE",
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.79431,
+          32.786618
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "22938",
+        "name": "SMU/MOCKINGBIRD STATION",
+        "lines": [
+          "BLUE",
+          "ORANGE",
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.774939,
+          32.837828
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "22984",
+        "name": "LOVERS LANE STATION",
+        "lines": [
+          "ORANGE",
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.771758,
+          32.848601
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "23320",
+        "name": "LEDBETTER STATION",
+        "lines": [
+          "BLUE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.788812,
+          32.683394
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "23390",
+        "name": "KIEST STATION",
+        "lines": [
+          "BLUE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.801175,
+          32.707113
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "23391",
+        "name": "VA MEDICAL CENTER STATION",
+        "lines": [
+          "BLUE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.792986,
+          32.693641
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "26420",
+        "name": "CITYPLACE/UPTOWN STATION",
+        "lines": [
+          "BLUE",
+          "ORANGE",
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.793176,
+          32.805424
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "26652",
+        "name": "WHITE ROCK STATION",
+        "lines": [
+          "BLUE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.732732,
+          32.855791
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "26668",
+        "name": "LBJ / SKILLMAN STATION",
+        "lines": [
+          "BLUE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.712139,
+          32.897924
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "26669",
+        "name": "WALNUT HILL STATION",
+        "lines": [
+          "ORANGE",
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.764931,
+          32.88265
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "26670",
+        "name": "LBJ / CENTRAL STATION",
+        "lines": [
+          "ORANGE",
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.752235,
+          32.918254
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "26671",
+        "name": "FOREST LN STATION",
+        "lines": [
+          "ORANGE",
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.76168,
+          32.908604
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "26672",
+        "name": "SPRING VALLEY STATION",
+        "lines": [
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.737424,
+          32.940852
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "26673",
+        "name": "ARAPAHO CENTER STATION",
+        "lines": [
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.722981,
+          32.963447
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "26674",
+        "name": "GALATYN PARK STATION",
+        "lines": [
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.710953,
+          32.985226
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "26690",
+        "name": "FOREST / JUPITER STATION",
+        "lines": [
+          "BLUE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.679457,
+          32.908056
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "26691",
+        "name": "DOWNTOWN GARLAND STATION",
+        "lines": [
+          "BLUE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.635369,
+          32.916319
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "26895",
+        "name": "CITYLINE/BUSH STATION",
+        "lines": [
+          "RED",
+          "SILVER"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.703144,
+          33.002166
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "26896",
+        "name": "DOWNTOWN PLANO STATION",
+        "lines": [
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.700898,
+          33.020856
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "26897",
+        "name": "PARKER ROAD STATION",
+        "lines": [
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.700736,
+          33.033454
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "28172",
+        "name": "MEDICAL/MARKET CTR STATION",
+        "lines": [
+          "TRE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.840291,
+          32.809269
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "28174",
+        "name": "DOWNTOWN IRVING/HERITAGE CROSSING STATION",
+        "lines": [
+          "TRE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.947559,
+          32.814972
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "28176",
+        "name": "WEST IRVING STATION",
+        "lines": [
+          "TRE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -97.007097,
+          32.816074
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "28178",
+        "name": "CENTREPORT STATION",
+        "lines": [
+          "TRE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -97.05294,
+          32.81701
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "28180",
+        "name": "BELL STATION",
+        "lines": [
+          "TRE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -97.155108,
+          32.804585
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "28251",
+        "name": "FORT WORTH CENTRAL STATION",
+        "lines": [
+          "TRE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -97.325397,
+          32.751796
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "28252",
+        "name": "T&P STATION",
+        "lines": [
+          "TRE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -97.328201,
+          32.745258
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "28264",
+        "name": "VICTORY STATION",
+        "lines": [
+          "GREEN",
+          "ORANGE",
+          "TRE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.812513,
+          32.789607
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "28755",
+        "name": "PARK LANE STATION",
+        "lines": [
+          "ORANGE",
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.765899,
+          32.872513
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "29815",
+        "name": "NORTH CARROLLTON/FRANKFORD STATION",
+        "lines": [
+          "GREEN"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.936753,
+          32.991611
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "29816",
+        "name": "TRINITY MILLS RAIL STATION",
+        "lines": [
+          "GREEN"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.926476,
+          32.980876
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "29817",
+        "name": "DOWNTOWN CARROLLTON STATION",
+        "lines": [
+          "GREEN"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.908277,
+          32.954443
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "29818",
+        "name": "FARMERS BRANCH STATION",
+        "lines": [
+          "GREEN"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.896238,
+          32.921962
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "29819",
+        "name": "ROYAL LANE STATION",
+        "lines": [
+          "GREEN"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.88811,
+          32.896055
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "29820",
+        "name": "WALNUT HILL/DENTON STATION",
+        "lines": [
+          "GREEN"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.883811,
+          32.88212
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "29821",
+        "name": "BACHMAN STATION",
+        "lines": [
+          "GREEN",
+          "ORANGE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.877344,
+          32.853778
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "29822",
+        "name": "BURBANK STATION",
+        "lines": [
+          "GREEN",
+          "ORANGE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.862176,
+          32.842971
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "29824",
+        "name": "INWOOD/LOVE FIELD STATION",
+        "lines": [
+          "GREEN",
+          "ORANGE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.833361,
+          32.822243
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "29825",
+        "name": "MARKET CENTER STATION",
+        "lines": [
+          "GREEN",
+          "ORANGE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.823713,
+          32.804635
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "29826",
+        "name": "SOUTHWEST MEDICAL DISTRICT/PARKLAND",
+        "lines": [
+          "GREEN",
+          "ORANGE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.833204,
+          32.813602
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "29831",
+        "name": "HATCHER STATION",
+        "lines": [
+          "GREEN"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.742471,
+          32.766323
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "29832",
+        "name": "LAWNVIEW STATION",
+        "lines": [
+          "GREEN"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.720388,
+          32.765606
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "29833",
+        "name": "LAKE JUNE STATION",
+        "lines": [
+          "GREEN"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.709432,
+          32.732335
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "29834",
+        "name": "BUCKNER STATION",
+        "lines": [
+          "GREEN"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.685108,
+          32.718478
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "31084",
+        "name": "UNIVERSITY OF DALLAS STATION",
+        "lines": [
+          "ORANGE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.915006,
+          32.849085
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "31088",
+        "name": "DALLAS COLLEGE NORTHLAKE CAMPUS STATION",
+        "lines": [
+          "ORANGE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.967119,
+          32.875197
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "31089",
+        "name": "BELT LINE STATION",
+        "lines": [
+          "ORANGE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.986505,
+          32.888023
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "32040",
+        "name": "MLK STATION",
+        "lines": [
+          "GREEN"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.764576,
+          32.773757
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "32041",
+        "name": "FAIR PARK STATION",
+        "lines": [
+          "GREEN"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.765928,
+          32.782058
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "32042",
+        "name": "BAYLOR STATION",
+        "lines": [
+          "GREEN"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.782132,
+          32.786495
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "32043",
+        "name": "DEEP ELLUM STATION",
+        "lines": [
+          "GREEN"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.788532,
+          32.785866
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "32049",
+        "name": "LAKE HIGHLANDS STATION",
+        "lines": [
+          "BLUE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.730452,
+          32.879487
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "32337",
+        "name": "LAS COLINAS URBAN CENTER STATION",
+        "lines": [
+          "ORANGE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.933574,
+          32.868572
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "32338",
+        "name": "IRVING CONVENTION CENTER STATION",
+        "lines": [
+          "ORANGE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.938558,
+          32.876891
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "32553",
+        "name": "DFW AIRPORT STATION",
+        "lines": [
+          "ORANGE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -97.039504,
+          32.907386
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "32562",
+        "name": "DOWNTOWN ROWLETT STATION",
+        "lines": [
+          "BLUE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.563388,
+          32.904111
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "33086",
+        "name": "CAMP WISDOM STATION",
+        "lines": [
+          "BLUE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.7881,
+          32.666638
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "33087",
+        "name": "UNT DALLAS STATION",
+        "lines": [
+          "BLUE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.801091,
+          32.654057
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "33473",
+        "name": "DFW TERMINAL B",
+        "lines": [
+          "SILVER"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -97.041243,
+          32.906306
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "33474",
+        "name": "DFW NORTH STATION",
+        "lines": [
+          "SILVER"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -97.054193,
+          32.933913
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "33566",
+        "name": "HIDDEN RIDGE STATION",
+        "lines": [
+          "ORANGE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.955159,
+          32.882109
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "33595",
+        "name": "CYPRESS WATERS STATION",
+        "lines": [
+          "SILVER"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.983242,
+          32.950699
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "33596",
+        "name": "ADDISON STATION",
+        "lines": [
+          "SILVER"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.828258,
+          32.958982
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "33597",
+        "name": "KNOLL TRAIL STATION",
+        "lines": [
+          "SILVER"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.817617,
+          32.962884
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "33598",
+        "name": "UT DALLAS STATION",
+        "lines": [
+          "SILVER"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.750008,
+          32.996459
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "33599",
+        "name": "12TH STREET STATION",
+        "lines": [
+          "RED"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.701066,
+          33.01436
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "33600",
+        "name": "SHILOH RD STATION",
+        "lines": [
+          "SILVER"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.665722,
+          33.012603
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "34126",
+        "name": "TRINITY LAKES STATION",
+        "lines": [
+          "TRE"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -97.209656,
+          32.805375
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "34292",
+        "name": "DOWNTOWN CARROLLTON SILVER LINE STATION",
+        "lines": [
+          "SILVER"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.908107,
+          32.95567
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "stop_id": "34293",
+        "name": "12TH STREET SILVER LINE STATION",
+        "lines": [
+          "SILVER"
+        ],
+        "parent_station": ""
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -96.698598,
+          33.015407
+        ]
+      }
+    }
+  ]
+}
