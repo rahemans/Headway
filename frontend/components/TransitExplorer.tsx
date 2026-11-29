@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FeatureCollection } from "geojson";
-import { Map as LibreMap, NavigationControl, Popup, setWorkerUrl } from "maplibre-gl";
+import { Map as LibreMap, NavigationControl, setWorkerUrl } from "maplibre-gl";
 import {
   addRailLayers, LIBERTY_STYLE, lines, networkBounds, networkView, stationLines
 } from "./railMap";
 import type { LineId, Station, StationCollection } from "./railMap";
+import StationDepartures from "./StationDepartures";
+import { formatTransitName } from "./transitLabels";
 
 const assetBase = import.meta.env.BASE_URL;
 const mobileLayout = "(max-width: 720px)";
@@ -46,7 +48,6 @@ function ServiceLabels({ station }: { station: Station }) {
 export default function TransitExplorer() {
   const hostRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LibreMap | null>(null);
-  const popupRef = useRef<Popup | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const explorerToggleRef = useRef<HTMLButtonElement>(null);
 
@@ -134,7 +135,6 @@ export default function TransitExplorer() {
     return () => {
       observer.disconnect();
       map.remove();
-      popupRef.current = null;
       mapRef.current = null;
     };
   }, []);
@@ -170,18 +170,6 @@ export default function TransitExplorer() {
       }
       if (!station) return;
 
-      popupRef.current?.remove();
-      const label = document.createElement("div");
-      label.className = "map-popup";
-      const name = document.createElement("strong");
-      name.textContent = station.properties.name;
-      const services = document.createElement("span");
-      services.textContent = stationLines(station.properties.lines).map((line) => line.label).join(", ");
-      label.append(name, services);
-      popupRef.current = new Popup({ offset: 14 })
-        .setLngLat(station.geometry.coordinates as [number, number])
-        .setDOMContent(label)
-        .addTo(map);
       setActiveStation(station);
     });
 
@@ -210,7 +198,6 @@ export default function TransitExplorer() {
     const visibleActiveId = activeId && visibleIds.includes(activeId) ? activeId : "";
     map.setFilter("rail-station-selection", ["==", ["get", "stop_id"], visibleActiveId]);
     if (activeId && !visibleActiveId) {
-      popupRef.current?.remove();
       setActiveStation(null);
     }
   }, [activeStation, filteredStations, layersReady, selected]);
@@ -229,7 +216,6 @@ export default function TransitExplorer() {
   }, [filteredStations, query]);
 
   function chooseStation(station: Station) {
-    popupRef.current?.remove();
     setActiveStation(station);
     if (matchMedia(mobileLayout).matches) {
       setSidebarOpen(false);
@@ -242,7 +228,6 @@ export default function TransitExplorer() {
   }
 
   function dismissStation() {
-    popupRef.current?.remove();
     setActiveStation(null);
     mapRef.current?.getCanvas().focus();
   }
@@ -340,7 +325,7 @@ export default function TransitExplorer() {
                       <button type="button" className="station-item"
                         aria-current={activeStation?.properties.stop_id === station.properties.stop_id || undefined}
                         onClick={() => chooseStation(station)}>
-                        <span className="station-name">{station.properties.name}</span>
+                        <span className="station-name">{formatTransitName(station.properties.name)}</span>
                         <ServiceLabels station={station} />
                       </button>
                     </li>
@@ -382,13 +367,14 @@ export default function TransitExplorer() {
           {activeStation && (
             <section className="station-detail" aria-labelledby="selected-station">
               <div className="detail-heading">
-                <h2 id="selected-station">{activeStation.properties.name}</h2>
+                <h2 id="selected-station">{formatTransitName(activeStation.properties.name)}</h2>
                 <button className="icon-button" type="button" onClick={dismissStation}
                   aria-label="Dismiss station details">
                   <Icon name="close" />
                 </button>
               </div>
               <ServiceLabels station={activeStation} />
+              <StationDepartures key={activeStation.properties.stop_id} stationId={activeStation.properties.stop_id} />
             </section>
           )}
         </section>

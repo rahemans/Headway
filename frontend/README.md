@@ -13,6 +13,12 @@ npm run dev
 
 Open the URL printed by Vite. The GeoJSON and MapLibre worker files are already in `public/`.
 
+### Scheduled departures
+
+Start the [FastAPI backend](../backend/README.md) from the repository root. The station panel uses `http://127.0.0.1:8000` by default. To change the address, copy `.env.example` to `.env.local` and set `VITE_API_BASE_URL` to the API base URL, then restart Vite. Set the same variable before `npm run build` for your production API. When the API is on a different origin, FastAPI must allow the frontend origin through CORS. The existing local API allows Vite at `localhost:5173` and `127.0.0.1:5173`.
+
+The panel requests scheduled departures when you select a station and refreshes every 30 seconds while it stays selected. Times use the America/Chicago timezone.
+
 ## Check and preview a production build
 
 ```sh

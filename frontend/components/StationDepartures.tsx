@@ -1,0 +1,162 @@
+import { useEffect, useRef, useState } from "react";
+import { lines } from "./railMap";
+import { parseHeadsign } from "./transitLabels";
+
+const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)
+  ?.trim().replace(/\/+$/, "") || "http://127.0.0.1:8000";
+const refreshInterval = 30_000;
+const requestTimeout = 10_000;
+const centralTime = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Chicago",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZoneName: "short"
+});
+
+interface Departure {
+  route: string | null;
+  destination: string | null;
+  departure_time: string;
+  minutes_until_departure: number;
+}
+
+type Schedule =
+  | { status: "loading" }
+  | { status: "ready"; departures: Departure[] }
+  | { status: "error"; message: string };
+
+function isDeparture(value: unknown): value is Departure {
+  if (value === null || typeof value !== "object") return false;
+  const row = value as Partial<Departure>;
+  return (typeof row.route === "string" || row.route === null) &&
+    (typeof row.destination === "string" || row.destination === null) &&
+    typeof row.departure_time === "string" && Number.isFinite(Date.parse(row.departure_time)) &&
+    typeof row.minutes_until_departure === "number" &&
+    Number.isInteger(row.minutes_until_departure) && row.minutes_until_departure >= 0;
+}
+
+async function fetchSchedule(stationId: string, signal: AbortSignal): Promise<Schedule> {
+  const response = await fetch(`${apiBase}/stations/${encodeURIComponent(stationId)}/departures`, {
+    signal,
+    cache: "no-store"
+  });
+  const payload = await response.json().catch(() => null);
+  if (signal.aborted) throw signal.reason;
+
+  if (!response.ok) {
+    if (response.status === 503 && payload?.detail?.code === "gtfs_out_of_coverage") {
+      return { status: "error", message: "The current GTFS feed does not cover today’s schedule." };
+    }
+    return { status: "error", message: "Scheduled departures are unavailable for this station." };
+  }
+
+  if (payload?.station_id !== stationId ||
+      !Array.isArray(payload.departures) || !payload.departures.every(isDeparture)) {
+    return { status: "error", message: "The departure server returned an invalid schedule." };
+  }
+
+  return { status: "ready", departures: payload.departures };
+}
+
+export default function StationDepartures({ stationId }: { stationId: string }) {
+  const [schedule, setSchedule] = useState<Schedule>({ status: "loading" });
+  const listRef = useRef<HTMLUListElement>(null);
+  const [moreBelow, setMoreBelow] = useState(false);
+
+  useEffect(() => {
+    let currentRequest: AbortController | undefined;
+    let dismissed = false;
+
+    async function refresh() {
+      if (currentRequest) return;
+      const request = new AbortController();
+      currentRequest = request;
+      const timeout = window.setTimeout(() => request.abort(), requestTimeout);
+
+      try {
+        const next = await fetchSchedule(stationId, request.signal);
+        if (!dismissed) setSchedule(next);
+      } catch {
+        if (!dismissed) {
+          setSchedule({ status: "error", message: "Could not connect to the departure server." });
+        }
+      } finally {
+        window.clearTimeout(timeout);
+        currentRequest = undefined;
+      }
+    }
+
+    void refresh();
+    const timer = window.setInterval(refresh, refreshInterval);
+    return () => {
+      dismissed = true;
+      window.clearInterval(timer);
+      currentRequest?.abort();
+    };
+  }, [stationId]);
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) {
+      setMoreBelow(false);
+      return;
+    }
+
+    function updateScrollHint() {
+      if (list) setMoreBelow(list.scrollHeight - list.clientHeight - list.scrollTop > 1);
+    }
+
+    const observer = new ResizeObserver(updateScrollHint);
+    observer.observe(list);
+    list.addEventListener("scroll", updateScrollHint);
+    updateScrollHint();
+    return () => {
+      observer.disconnect();
+      list.removeEventListener("scroll", updateScrollHint);
+    };
+  }, [schedule]);
+
+  return (
+    <section className="station-departures" aria-labelledby="scheduled-departures">
+      <h3 id="scheduled-departures">Scheduled departures</h3>
+      {schedule.status === "loading" && (
+        <p className="departure-status" role="status">Loading departures…</p>
+      )}
+      {schedule.status === "error" && (
+        <p className="departure-status" role="status">{schedule.message}</p>
+      )}
+      {schedule.status === "ready" && (
+        schedule.departures.length === 0 ? (
+          <p className="departure-status" role="status">No upcoming scheduled departures.</p>
+        ) : (
+          <ul className="departure-list" ref={listRef} aria-labelledby="scheduled-departures" tabIndex={0}>
+            {schedule.departures.map((departure, index) => {
+              const line = lines.find(({ id }) => id === departure.route);
+              const { destination, direction } = parseHeadsign(departure.destination, line?.id);
+              const route = line?.label ?? departure.route ?? "Line unavailable";
+              return (
+                <li className="departure-row" key={`${departure.departure_time}-${departure.route}-${index}`}>
+                  <span className="departure-indicator" aria-hidden="true" style={{ backgroundColor: line?.color }} />
+                  <div>
+                    <div className="departure-destination">{destination}</div>
+                    <div className="departure-route">{direction ? `${route}, ${direction}` : route}</div>
+                  </div>
+                  <div className="departure-timing">
+                    <span className="departure-minutes">{departure.minutes_until_departure} min</span>
+                    <time dateTime={departure.departure_time}>
+                      {centralTime.format(new Date(departure.departure_time))}
+                    </time>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )
+      )}
+      <footer className="departure-footer">
+        <span>Scheduled GTFS data</span>
+        {moreBelow && <span aria-hidden="true">More below</span>}
+      </footer>
+    </section>
+  );
+}
