@@ -1,0 +1,7 @@
+fastapi==0.165.0
+pandas==3.1.1
+pydantic==2.14.4
+uvicorn==0.55.0
+
+# Used by the in-process HTTP API tests.
+httpx==0.29.0
