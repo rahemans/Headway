@@ -1,10 +1,11 @@
+
 <p align="center">
   <img src="frontend/public/brand/headway-symbol.svg" alt="Headway logo" width="84" height="84" />
 </p>
 
 <h1 align="center">HEADWAY</h1>
 
-<p align="center">An interactive look at the Dallas–Fort Worth (DART) rail network, its lines, frequency, service gaps, and daily rhythm.</p>
+<p align="center">An interactive observatory for exploring DART's rail network, service frequency, gaps, and daily patterns across Dallas–Fort Worth.</p>
 
 <p align="center">
   <a href="#run-locally">Run locally</a>
@@ -34,7 +35,7 @@ Play, pause, scrub, jump between service periods, and speed up time from `1×` t
 
 ## Explore individual stations
 
-Click any station to check upcoming scheduled departures, refreshed every 30 seconds. Open **Service profile** to compare directions, inspect individual departures on the timeline, and review median wait times, trips per hour, maximum gaps, and peak versus off-peak patterns.
+Click any station to check upcoming scheduled departures. The departure display refreshes every 30 seconds using the installed schedule. Open **Service profile** to compare directions, inspect individual departures on the timeline, and review median wait times, trips per hour, maximum gaps, and peak versus off-peak patterns.
 
 ![Akard Station Service profile panel showing scheduled AM Peak departure rhythm and headway metrics alongside downtown Dallas rail lines](docs/screenshots/headway-station.png)
 
@@ -50,7 +51,7 @@ Headway reads DART's published static GTFS schedule feed, downloads and validate
 
 ## Run locally
 
-Headway runs as two small services on your computer, a Python backend that reads the DART schedule and a React frontend that displays the map.
+Headway runs as two small services on your computer. A Python backend reads the DART schedule, and a React frontend displays the map.
 
 ### What you'll need
 
@@ -103,22 +104,20 @@ You don't need to download `dart_gtfs.zip` yourself. If no valid local copy exis
 
 ### 3. Start the frontend (Terminal 2)
 
-Open a **second terminal window**, move into the `Headway` folder, and run these commands.
+Open a **second terminal window**. Make sure it is in the Headway repository root, then run these commands.
 
 #### Windows (PowerShell)
 
 ```powershell
-cd Headway
 npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-*(If PowerShell blocks `npm.ps1`, run `npm.cmd` in place of `npm`.)*
+If PowerShell blocks `npm.ps1`, run `npm.cmd` in place of `npm`.
 
 #### macOS and Linux
 
 ```bash
-cd Headway
 npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
@@ -127,7 +126,7 @@ Keep this terminal window open too.
 
 ### 4. Open Headway
 
-Once both terminals are running, open **`http://localhost:5173`** in your browser to use the map.
+Once both terminals are running, open **http://localhost:5173** in your browser to use the map.
 
 If you want to browse the interactive API docs, they are available at `http://127.0.0.1:8000/docs`.
 
@@ -171,7 +170,7 @@ Add `--force` to download and validate even when the local file matches the remo
 
 Everything in Headway comes from **static GTFS schedule data** published by DART. It shows **scheduled service**, not live train positions, actual arrival times, delays, or real-time reliability. Playback trains follow raw GTFS route shapes rather than offset parallel lanes to illustrate scheduled trips across the day.
 
-Coverage dates are read directly from whichever GTFS feed is installed rather than hardcoded. The feed verified for this README covers `2026-12-21` through `2027-01-31`. Selecting a date outside the active feed clears analytical overlays and playback instead of displaying zero service, and newly covered dates unlock automatically after a feed update.
+Coverage dates are read directly from whichever GTFS feed is installed rather than hardcoded. The feed checked when this README was last updated covers `2026-12-21` through `2027-01-31`. Selecting a date outside the active feed clears analytical overlays and playback instead of displaying zero service. Newly covered dates unlock automatically after a feed update.
 
 ## Testing
 
