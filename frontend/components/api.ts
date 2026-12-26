@@ -242,15 +242,37 @@ export interface NetworkPlaybackResponse {
   trips: PlaybackTrip[];
 }
 
+export const OUT_OF_COVERAGE_MESSAGE =
+  "Schedule data unavailable for this date. Waiting for the next DART GTFS update.";
+
+export function isDateInCoverage(
+  dateStr: string,
+  coverage?: { start_date: string; end_date: string } | null
+): boolean {
+  if (!dateStr || !coverage) return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  return dateStr >= coverage.start_date && dateStr <= coverage.end_date;
+}
+
 export class ApiError extends Error {
   status: number;
   code?: string;
+  coverageStart?: string;
+  coverageEnd?: string;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    coverageStart?: string,
+    coverageEnd?: string
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.coverageStart = coverageStart;
+    this.coverageEnd = coverageEnd;
   }
 }
 
@@ -272,17 +294,41 @@ async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
       const code = payload?.detail?.code as string | undefined;
+      const coverageStart = payload?.detail?.coverage_start as string | undefined;
+      const coverageEnd = payload?.detail?.coverage_end as string | undefined;
       const message =
         code === "gtfs_out_of_coverage"
-          ? "Selected date is outside the current GTFS feed coverage."
+          ? OUT_OF_COVERAGE_MESSAGE
           : payload?.detail?.message || "The analytics server could not respond.";
-      throw new ApiError(message, response.status, code);
+      throw new ApiError(message, response.status, code, coverageStart, coverageEnd);
     }
     return payload as T;
   } finally {
     window.clearTimeout(timeout);
     signal?.removeEventListener("abort", onExternalAbort);
   }
+}
+
+export function clearFeedCaches() {
+  cachedMeta = null;
+  frequencyCache.clear();
+  stationHeadwaysCache.clear();
+  playbackCache.clear();
+}
+
+export async function refreshFeedMeta(): Promise<FeedMeta> {
+  const prevCoverage = cachedMeta
+    ? `${cachedMeta.coverage.start_date}|${cachedMeta.coverage.end_date}`
+    : null;
+  const fresh = await fetchJson<FeedMeta>(`${apiBase}/meta`);
+  const nextCoverage = `${fresh.coverage.start_date}|${fresh.coverage.end_date}`;
+  if (prevCoverage !== null && prevCoverage !== nextCoverage) {
+    frequencyCache.clear();
+    stationHeadwaysCache.clear();
+    playbackCache.clear();
+  }
+  cachedMeta = fresh;
+  return fresh;
 }
 
 export async function fetchFeedMeta(_signal?: AbortSignal): Promise<FeedMeta> {

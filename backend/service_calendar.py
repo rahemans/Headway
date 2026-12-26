@@ -48,18 +48,13 @@ def _declared_date(info, field):
     return _parse_date(value.iloc[0]) if not value.empty else None
 
 
-@lru_cache(maxsize=1)
-def _calendar_data(version):
-    with open_feed(version) as archive:
-        calendar = _optional_table(archive, "calendar.txt")
-        exceptions = _optional_table(archive, "calendar_dates.txt")
-        info = _optional_table(archive, "feed_info.txt")
-
+def compute_feed_coverage(calendar, exceptions, info) -> FeedCoverage:
+    """Derive inclusive coverage dates from feed_info, calendar, and calendar_dates."""
     starts, ends = [], []
     if calendar is not None and not calendar.empty:
         starts.append(_parse_date(calendar["start_date"].min()))
         ends.append(_parse_date(calendar["end_date"].max()))
-    if exceptions is not None:
+    if exceptions is not None and not exceptions.empty:
         added_dates = exceptions.loc[exceptions["exception_type"] == "1", "date"]
         if not added_dates.empty:
             starts.append(_parse_date(added_dates.min()))
@@ -69,8 +64,17 @@ def _calendar_data(version):
     end = _declared_date(info, "feed_end_date") or max(ends, default=None)
     if start is None or end is None or start > end:
         raise ValueError("GTFS feed does not have a valid schedule coverage period.")
+    return FeedCoverage(start, end)
 
-    return calendar, exceptions, FeedCoverage(start, end)
+
+@lru_cache(maxsize=1)
+def _calendar_data(version):
+    with open_feed(version) as archive:
+        calendar = _optional_table(archive, "calendar.txt")
+        exceptions = _optional_table(archive, "calendar_dates.txt")
+        info = _optional_table(archive, "feed_info.txt")
+
+    return calendar, exceptions, compute_feed_coverage(calendar, exceptions, info)
 
 
 def get_feed_coverage(version=None):

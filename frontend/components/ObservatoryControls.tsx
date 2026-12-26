@@ -15,6 +15,7 @@ interface ObservatoryControlsProps {
   loading: boolean;
   error: string;
   onRetry: () => void;
+  isDateOutOfCoverage: boolean;
   isPartialLineSelection: boolean;
   isNoLineSelection: boolean;
 }
@@ -58,6 +59,7 @@ export default function ObservatoryControls({
   loading,
   error,
   onRetry,
+  isDateOutOfCoverage,
   isPartialLineSelection,
   isNoLineSelection
 }: ObservatoryControlsProps) {
@@ -91,8 +93,6 @@ export default function ObservatoryControls({
             type="date"
             className="hud-date-input"
             aria-label="Service date"
-            min={meta.coverage.start_date}
-            max={meta.coverage.end_date}
             value={activeDate}
             onChange={(event) => {
               if (event.target.value) onCustomDateChange(event.target.value);
@@ -151,7 +151,12 @@ export default function ObservatoryControls({
 
           {error && (
             <div className="hud-error" role="status">
-              <span>{error}</span>
+              <span>
+                {error}
+                {isDateOutOfCoverage && meta
+                  ? ` Active feed coverage: ${meta.coverage.start_date} – ${meta.coverage.end_date}.`
+                  : ""}
+              </span>
               <button type="button" className="text-button" onClick={onRetry}>
                 Retry
               </button>

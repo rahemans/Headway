@@ -19,7 +19,7 @@ import httpx
 import pandas as pd
 
 from gtfs_loader import read_gtfs_table
-from service_calendar import _declared_date, _optional_table, _parse_date
+from service_calendar import _optional_table, compute_feed_coverage
 
 
 logger = logging.getLogger(__name__)
@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 # Canonical HTTPS target (http://www.dart.org/transitdata/latest/google_transit.zip redirects here).
 DEFAULT_GTFS_URL = "https://www.dart.org/transitdata/latest/google_transit.zip"
 DEFAULT_GTFS_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_UPDATE_INTERVAL_SECONDS = 6 * 3600  # 6 hours
+DEFAULT_UPDATE_INTERVAL_SECONDS = 30 * 24 * 3600  # 2592000 seconds (30 days)
 
 FEED_FILENAME = "dart_gtfs.zip"
 METADATA_FILENAME = "gtfs_metadata.json"
@@ -236,23 +236,8 @@ def validate_gtfs_archive(zip_path: Path) -> tuple[str, str]:
             calendar = _optional_table(archive, "calendar.txt")
             exceptions = _optional_table(archive, "calendar_dates.txt")
             info = _optional_table(archive, "feed_info.txt")
-
-            starts, ends = [], []
-            if calendar is not None and not calendar.empty:
-                starts.append(_parse_date(calendar["start_date"].min()))
-                ends.append(_parse_date(calendar["end_date"].max()))
-            if exceptions is not None and not exceptions.empty:
-                added = exceptions.loc[exceptions["exception_type"] == "1", "date"]
-                if not added.empty:
-                    starts.append(_parse_date(added.min()))
-                    ends.append(_parse_date(added.max()))
-
-            start = _declared_date(info, "feed_start_date") or min(starts, default=None)
-            end = _declared_date(info, "feed_end_date") or max(ends, default=None)
-            if start is None or end is None or start > end:
-                raise GtfsValidationError("GTFS feed does not contain a valid coverage date range.")
-
-            return start.isoformat(), end.isoformat()
+            coverage = compute_feed_coverage(calendar, exceptions, info)
+            return coverage.start_date.isoformat(), coverage.end_date.isoformat()
     except GtfsValidationError:
         raise
     except (BadZipFile, OSError, KeyError, ValueError, pd.errors.ParserError, pd.errors.EmptyDataError) as exc:
@@ -485,22 +470,72 @@ def ensure_local_feed(
     return update_gtfs_feed(cfg, force=True, transport=transport)
 
 
+def _parse_iso_utc(raw: str | None) -> datetime | None:
+    if not raw or not isinstance(raw, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def seconds_until_next_check(
+    config: GtfsUpdaterConfig,
+    *,
+    metadata: dict | None = None,
+    now: datetime | None = None,
+) -> float:
+    """Return how long to wait before the next automatic GTFS check.
+
+    Prevents unnecessary repeated checks after backend restarts when a recent
+    successful check is already recorded in ``gtfs_metadata.json``.
+    """
+    if config.update_interval_seconds <= 0:
+        return float(config.update_interval_seconds)
+    meta = metadata if metadata is not None else read_metadata(config)
+    if meta.get("status") not in {"updated", "unchanged", "ready"}:
+        return 0.0
+    last_ts = _parse_iso_utc(meta.get("last_check")) or _parse_iso_utc(meta.get("last_successful_download"))
+    if last_ts is None:
+        return 0.0
+    current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    elapsed = (current - last_ts).total_seconds()
+    if elapsed < 0:
+        # Clock skew guard: do not skip checks indefinitely if system clock moves backward.
+        return float(config.update_interval_seconds)
+    remaining = config.update_interval_seconds - elapsed
+    return remaining if remaining > 0 else 0.0
+
+
 def start_background_updater(
     config: GtfsUpdaterConfig | None = None,
+    *,
+    skip_immediate_check: bool = False,
 ) -> tuple[threading.Event, threading.Thread | None]:
-    """Start a daemon thread that checks for GTFS updates periodically."""
+    """Start a daemon thread that checks for GTFS updates on the configured interval."""
     cfg = config or load_config()
     stop_event = threading.Event()
     if cfg.update_interval_seconds <= 0:
         return stop_event, None
 
+    initial_delay = (
+        float(cfg.update_interval_seconds)
+        if skip_immediate_check
+        else seconds_until_next_check(cfg)
+    )
+
     def _loop() -> None:
-        while not stop_event.wait(cfg.update_interval_seconds):
+        delay = initial_delay
+        while not stop_event.wait(delay):
             try:
                 result = update_gtfs_feed(cfg)
                 logger.info("Scheduled GTFS check: %s (%s)", result.status, result.message)
             except Exception:  # pragma: no cover - defensive guard for daemon thread
                 logger.exception("Unexpected error during scheduled GTFS update check.")
+            delay = float(cfg.update_interval_seconds)
 
     thread = threading.Thread(target=_loop, name="headway-gtfs-updater", daemon=True)
     thread.start()

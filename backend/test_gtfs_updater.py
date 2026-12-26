@@ -1,8 +1,9 @@
 """Mocked offline unit tests for automatic DART GTFS feed updates."""
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import io
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import threading
@@ -22,8 +23,11 @@ def _build_gtfs_zip(
     *,
     headsign: str = "Northbound Test",
     departure_time: str = "12:05:00",
+    start_date: str = "20261201",
     end_date: str = "20270131",
     route_type: str = "0",
+    calendar_dates_csv: str | None = None,
+    include_feed_info: bool = True,
     omit_files: tuple[str, ...] = (),
 ) -> bytes:
     buf = io.BytesIO()
@@ -48,13 +52,16 @@ def _build_gtfs_zip(
         ),
         "calendar.txt": (
             "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n"
-            f"wk,1,1,1,1,1,1,1,20261201,{end_date}\n"
-        ),
-        "feed_info.txt": (
-            "feed_start_date,feed_end_date\n"
-            f"20261201,{end_date}\n"
+            f"wk,1,1,1,1,1,1,1,{start_date},{end_date}\n"
         ),
     }
+    if include_feed_info:
+        files["feed_info.txt"] = (
+            "feed_start_date,feed_end_date\n"
+            f"{start_date},{end_date}\n"
+        )
+    if calendar_dates_csv is not None:
+        files["calendar_dates.txt"] = calendar_dates_csv
     with ZipFile(buf, "w") as archive:
         for name, content in files.items():
             if name not in omit_files:
@@ -310,6 +317,175 @@ class GtfsUpdaterTests(unittest.TestCase):
         body = response.json()
         self.assertEqual(body["status"], "missing")
         self.assertNotIn(str(self.tmp_dir), response.text)
+
+    def test_monthly_interval_default_and_env_overrides(self):
+        self.assertEqual(gtfs_updater.DEFAULT_UPDATE_INTERVAL_SECONDS, 2592000)
+
+        with patch.dict(os.environ, {}, clear=True):
+            cfg = gtfs_updater.load_config()
+            self.assertEqual(cfg.update_interval_seconds, 2592000)
+            self.assertEqual(cfg.source_url, gtfs_updater.DEFAULT_GTFS_URL)
+
+        with patch.dict(
+            os.environ,
+            {
+                "HEADWAY_GTFS_URL": "https://mirror.example/gtfs.zip",
+                "HEADWAY_GTFS_DIR": str(self.tmp_dir),
+                "HEADWAY_GTFS_UPDATE_INTERVAL_SECONDS": "86400",
+            },
+            clear=True,
+        ):
+            cfg = gtfs_updater.load_config()
+            self.assertEqual(cfg.source_url, "https://mirror.example/gtfs.zip")
+            self.assertEqual(cfg.data_dir, self.tmp_dir.resolve())
+            self.assertEqual(cfg.update_interval_seconds, 86400)
+
+        with patch.dict(
+            os.environ,
+            {"HEADWAY_GTFS_UPDATE_INTERVAL_SECONDS": "0"},
+            clear=True,
+        ):
+            stop_event, thread = gtfs_updater.start_background_updater(gtfs_updater.load_config())
+            self.assertIsNone(thread)
+            stop_event.set()
+
+    def test_skips_unnecessary_check_after_recent_restart(self):
+        now = datetime(2026, 12, 26, 12, 0, 0, tzinfo=timezone.utc)
+        recent_meta = {
+            "status": "updated",
+            "last_check": (now - timedelta(days=2)).isoformat().replace("+00:00", "Z"),
+        }
+        cfg = gtfs_updater.GtfsUpdaterConfig(
+            source_url="https://example.test/gtfs.zip",
+            data_dir=self.tmp_dir,
+            update_interval_seconds=2592000,
+        )
+        remaining = gtfs_updater.seconds_until_next_check(cfg, metadata=recent_meta, now=now)
+        self.assertAlmostEqual(remaining, 28 * 24 * 3600, delta=1.0)
+
+        stale_meta = {
+            "status": "unchanged",
+            "last_check": (now - timedelta(days=31)).isoformat().replace("+00:00", "Z"),
+        }
+        self.assertEqual(
+            gtfs_updater.seconds_until_next_check(cfg, metadata=stale_meta, now=now),
+            0.0,
+        )
+
+        error_meta = {
+            "status": "error",
+            "last_check": (now - timedelta(minutes=5)).isoformat().replace("+00:00", "Z"),
+        }
+        self.assertEqual(
+            gtfs_updater.seconds_until_next_check(cfg, metadata=error_meta, now=now),
+            0.0,
+        )
+
+    def test_coverage_boundaries_calendar_exceptions_and_february_unlock(self):
+        import asyncio
+        from api import app
+
+        stations_file = self.tmp_dir / "rail_stations.geojson"
+        stations_file.write_text(
+            json.dumps({
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "geometry": {"type": "Point", "coordinates": [-96.80, 32.78]},
+                        "properties": {"stop_id": "100", "name": "Test Station"},
+                    },
+                    {
+                        "type": "Feature",
+                        "geometry": {"type": "Point", "coordinates": [-96.80, 32.79]},
+                        "properties": {"stop_id": "101", "name": "Next Station"},
+                    },
+                ],
+            }),
+            encoding="utf-8",
+        )
+
+        # Feed v1 covers 2026-12-21 through 2027-01-31, with a removed service date (2026-12-25)
+        # and an added service exception extending inferred coverage when feed_info.txt is omitted.
+        feed_v1 = _build_gtfs_zip(
+            start_date="20261221",
+            end_date="20270130",
+            include_feed_info=False,
+            calendar_dates_csv=(
+                "service_id,date,exception_type\n"
+                "wk,20261225,2\n"
+                "wk,20270131,1\n"
+            ),
+        )
+        # Feed v2 replaces v1 and extends coverage through February 2027.
+        feed_v2 = _build_gtfs_zip(
+            start_date="20261221",
+            end_date="20270228",
+            include_feed_info=True,
+        )
+
+        async def _scenario():
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+            ) as client:
+                # 1. Before coverage -> 503 gtfs_out_of_coverage with coverage bounds.
+                before = await client.get("/network/frequency", params={"date": "2026-12-20"})
+                self.assertEqual(before.status_code, 503)
+                self.assertEqual(before.json()["detail"]["code"], "gtfs_out_of_coverage")
+                self.assertEqual(before.json()["detail"]["coverage_start"], "2026-12-21")
+                self.assertEqual(before.json()["detail"]["coverage_end"], "2027-01-31")
+
+                # 2. Within coverage (via calendar_dates addition on 2027-01-31) -> 200 active.
+                added_day = await client.get("/network/frequency", params={"date": "2027-01-31"})
+                self.assertEqual(added_day.status_code, 200)
+                self.assertEqual(added_day.json()["summary"]["active_stations"], 1)
+
+                # 3. Within coverage, removed by calendar_dates exception (2026-12-25) -> 200 no service (NOT 503!).
+                no_service = await client.get("/network/playback", params={"date": "2026-12-25"})
+                self.assertEqual(no_service.status_code, 200)
+                self.assertFalse(no_service.json()["has_service"])
+
+                # 4. After coverage (2027-02-01) -> 503 gtfs_out_of_coverage (NOT silent zero service!).
+                feb_before = await client.get("/network/frequency", params={"date": "2027-02-01"})
+                self.assertEqual(feb_before.status_code, 503)
+                self.assertEqual(feb_before.json()["detail"]["code"], "gtfs_out_of_coverage")
+
+                feb_pb = await client.get("/network/playback", params={"date": "2027-02-01"})
+                self.assertEqual(feb_pb.status_code, 503)
+                self.assertEqual(feb_pb.json()["detail"]["code"], "gtfs_out_of_coverage")
+
+                # 5. Replace feed with v2 covering February -> immediately unlocked!
+                res = gtfs_updater.update_gtfs_feed(
+                    self.config,
+                    transport=httpx.MockTransport(lambda _req: httpx.Response(200, content=feed_v2)),
+                )
+                self.assertEqual(res.status, "updated")
+
+                meta_after = await client.get("/meta")
+                self.assertEqual(meta_after.status_code, 200)
+                self.assertEqual(meta_after.json()["coverage"]["end_date"], "2027-02-28")
+
+                status_after = await client.get("/gtfs/status")
+                self.assertEqual(status_after.json()["coverage_end"], "2027-02-28")
+
+                feb_after = await client.get("/network/frequency", params={"date": "2027-02-01"})
+                self.assertEqual(feb_after.status_code, 200)
+                self.assertEqual(feb_after.json()["summary"]["active_stations"], 1)
+
+                feb_pb_after = await client.get("/network/playback", params={"date": "2027-02-01"})
+                self.assertEqual(feb_pb_after.status_code, 200)
+                self.assertTrue(feb_pb_after.json()["has_service"])
+
+        with (
+            patch.object(gtfs_loader, "GTFS_PATH", self.config.feed_path),
+            patch("stations.STATIONS_PATH", stations_file),
+            patch("api.load_gtfs_config", return_value=self.config),
+        ):
+            gtfs_updater.update_gtfs_feed(
+                self.config,
+                transport=httpx.MockTransport(lambda _req: httpx.Response(200, content=feed_v1)),
+            )
+            asyncio.run(_scenario())
 
 
 if __name__ == "__main__":

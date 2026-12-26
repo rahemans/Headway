@@ -3,7 +3,10 @@ import {
   ApiError,
   fetchFeedMeta,
   fetchNetworkFrequency,
-  getCachedNetworkFrequency
+  getCachedNetworkFrequency,
+  isDateInCoverage,
+  OUT_OF_COVERAGE_MESSAGE,
+  refreshFeedMeta
 } from "./api";
 import type {
   DayType,
@@ -53,7 +56,8 @@ export function useNetworkObservatory(selectedLines: LineId[]) {
   // Center pass-through). Gracefully stays on GeoJSON if backend is offline.
   useEffect(() => {
     const abort = new AbortController();
-    fetchFeedMeta(abort.signal)
+    const load = retryToken > 0 ? refreshFeedMeta() : fetchFeedMeta(abort.signal);
+    load
       .then((loaded) => {
         if (abort.signal.aborted) return;
         setMeta(loaded);
@@ -81,6 +85,19 @@ export function useNetworkObservatory(selectedLines: LineId[]) {
     return resolveDayDate(meta, dayType, customDate);
   }, [meta, dayType, customDate]);
 
+  const isDateOutOfCoverage = Boolean(
+    meta && activeDate && !isDateInCoverage(activeDate, meta.coverage)
+  );
+
+  // When an unsupported date is displayed, automatically refresh /meta when the user
+  // returns to the tab so newly downloaded feeds immediately unlock those dates.
+  useEffect(() => {
+    if (!isDateOutOfCoverage) return;
+    const onFocus = () => setRetryToken((token) => token + 1);
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [isDateOutOfCoverage]);
+
   useEffect(() => {
     if (lens === "lines" || isNoLineSelection) {
       activeAbortRef.current?.abort();
@@ -96,6 +113,15 @@ export function useNetworkObservatory(selectedLines: LineId[]) {
     }
 
     if (!activeDate) return;
+
+    if (isDateOutOfCoverage) {
+      activeAbortRef.current?.abort();
+      setNetworkData(null);
+      setWeekdayBaseline(null);
+      setLoading(false);
+      setError(OUT_OF_COVERAGE_MESSAGE);
+      return;
+    }
 
     const cached = getCachedNetworkFrequency(activeDate, windowKey, apiLineFilter);
     if (cached) {
@@ -123,7 +149,14 @@ export function useNetworkObservatory(selectedLines: LineId[]) {
         if (controller.signal.aborted) return;
         setLoading(false);
         if (err instanceof ApiError) {
-          setError(err.message);
+          if (err.code === "gtfs_out_of_coverage") {
+            setNetworkData(null);
+            setWeekdayBaseline(null);
+            setError(OUT_OF_COVERAGE_MESSAGE);
+            void refreshFeedMeta().then(setMeta).catch(() => {});
+          } else {
+            setError(err.message);
+          }
         } else {
           setError("Could not load scheduled network analytics.");
         }
@@ -132,7 +165,7 @@ export function useNetworkObservatory(selectedLines: LineId[]) {
     return () => {
       controller.abort();
     };
-  }, [activeDate, apiLineFilter, isNoLineSelection, lens, meta, metaError, retryToken, windowKey]);
+  }, [activeDate, apiLineFilter, isDateOutOfCoverage, isNoLineSelection, lens, meta, metaError, retryToken, windowKey]);
 
   const canCompareWeekday = lens === "frequency" && (dayType === "saturday" || dayType === "sunday");
   const isComparing = canCompareWeekday && compareToWeekday;
@@ -217,6 +250,7 @@ export function useNetworkObservatory(selectedLines: LineId[]) {
     error,
     retry,
     apiLineFilter,
+    isDateOutOfCoverage,
     isPartialLineSelection,
     isNoLineSelection
   };

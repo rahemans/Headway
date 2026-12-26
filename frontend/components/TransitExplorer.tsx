@@ -3,7 +3,13 @@ import type { FeatureCollection } from "geojson";
 import { Map as LibreMap, NavigationControl, setWorkerUrl } from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 import type { DayType, MapLens, NetworkPlaybackResponse } from "./api";
-import { ApiError, fetchNetworkPlayback, getCachedNetworkPlayback } from "./api";
+import {
+  ApiError,
+  fetchNetworkPlayback,
+  getCachedNetworkPlayback,
+  isDateInCoverage,
+  OUT_OF_COVERAGE_MESSAGE
+} from "./api";
 import { buildFrequencyComparison } from "./frequencyCompare";
 import type { CompareFields } from "./frequencyCompare";
 import MapHoverCard from "./MapHoverCard";
@@ -171,6 +177,7 @@ export default function TransitExplorer() {
   const [playbackData, setPlaybackData] = useState<NetworkPlaybackResponse | null>(null);
   const [playbackLoading, setPlaybackLoading] = useState(false);
   const [playbackError, setPlaybackError] = useState("");
+  const [playbackOutOfCoverage, setPlaybackOutOfCoverage] = useState(false);
   const [playbackRetry, setPlaybackRetry] = useState(0);
   const [simSeconds, setSimSeconds] = useState(7 * 3600 + 30 * 60);
   const [activeTrainCount, setActiveTrainCount] = useState(0);
@@ -274,6 +281,7 @@ export default function TransitExplorer() {
       setPlaybackPlaying(false);
       setPlaybackLoading(false);
       setPlaybackError("");
+      setPlaybackOutOfCoverage(false);
       trainFeaturesRef.current = new Map();
       if (mapRef.current?.getSource("playback-trains")) {
         updatePlaybackTrains(mapRef.current, EMPTY_TRAINS);
@@ -286,6 +294,21 @@ export default function TransitExplorer() {
       return;
     }
 
+    if (observatory.meta && !isDateInCoverage(playbackDate, observatory.meta.coverage)) {
+      playbackAbortRef.current?.abort();
+      setPlaybackData(null);
+      playbackDataRef.current = null;
+      setPlaybackPlaying(false);
+      setPlaybackLoading(false);
+      setPlaybackOutOfCoverage(true);
+      setPlaybackError(OUT_OF_COVERAGE_MESSAGE);
+      trainFeaturesRef.current = new Map();
+      if (mapRef.current?.getSource("playback-trains")) {
+        updatePlaybackTrains(mapRef.current, EMPTY_TRAINS);
+      }
+      return;
+    }
+
     const cached = getCachedNetworkPlayback(playbackDate);
     if (cached) {
       playbackAbortRef.current?.abort();
@@ -293,6 +316,7 @@ export default function TransitExplorer() {
       playbackDataRef.current = cached;
       setPlaybackLoading(false);
       setPlaybackError("");
+      setPlaybackOutOfCoverage(false);
       const clamped = Math.min(
         Math.max(simSecondsRef.current, cached.time_range.start_seconds),
         cached.time_range.end_seconds
@@ -307,6 +331,7 @@ export default function TransitExplorer() {
     playbackAbortRef.current = controller;
     setPlaybackLoading(true);
     setPlaybackError("");
+    setPlaybackOutOfCoverage(false);
 
     fetchNetworkPlayback(playbackDate, controller.signal)
       .then((loaded) => {
@@ -328,6 +353,18 @@ export default function TransitExplorer() {
         if (controller.signal.aborted) return;
         setPlaybackLoading(false);
         setPlaybackPlaying(false);
+        if (err instanceof ApiError && err.code === "gtfs_out_of_coverage") {
+          setPlaybackData(null);
+          playbackDataRef.current = null;
+          setPlaybackOutOfCoverage(true);
+          setPlaybackError(OUT_OF_COVERAGE_MESSAGE);
+          trainFeaturesRef.current = new Map();
+          if (mapRef.current?.getSource("playback-trains")) {
+            updatePlaybackTrains(mapRef.current, EMPTY_TRAINS);
+          }
+          observatory.retry();
+          return;
+        }
         setPlaybackError(err instanceof ApiError ? err.message : "Could not load scheduled playback.");
       });
 
@@ -774,7 +811,12 @@ export default function TransitExplorer() {
     const map = mapRef.current;
     if (!map || !layersReady) return;
 
-    if (observatory.lens === "lines" || observatory.isNoLineSelection || !observatory.networkData) {
+    if (
+      observatory.lens === "lines" ||
+      observatory.isNoLineSelection ||
+      observatory.isDateOutOfCoverage ||
+      !observatory.networkData
+    ) {
       updateAnalyticsSources(map, EMPTY_SEGMENTS, EMPTY_STATIONS);
       return;
     }
@@ -802,7 +844,7 @@ export default function TransitExplorer() {
       )
     };
     updateAnalyticsSources(map, filteredSegments, filteredAnalyticsStations);
-  }, [comparedData, layersReady, observatory.isNoLineSelection, observatory.isPartialLineSelection, observatory.lens, observatory.networkData, selected]);
+  }, [comparedData, layersReady, observatory.isDateOutOfCoverage, observatory.isNoLineSelection, observatory.isPartialLineSelection, observatory.lens, observatory.networkData, selected]);
 
   const filteredStations = useMemo(() => (enrichedStations?.features ?? []).filter((station) => {
     if (station.geometry?.type !== "Point") return false;
@@ -1086,6 +1128,7 @@ export default function TransitExplorer() {
             loading={observatory.loading}
             error={observatory.error}
             onRetry={observatory.retry}
+            isDateOutOfCoverage={observatory.isDateOutOfCoverage}
             isPartialLineSelection={observatory.isPartialLineSelection}
             isNoLineSelection={observatory.isNoLineSelection}
           />
@@ -1134,9 +1177,13 @@ export default function TransitExplorer() {
                   : null
               }
               hasService={playbackData?.has_service ?? true}
+              outOfCoverage={playbackOutOfCoverage}
               loading={playbackLoading}
               error={playbackError}
-              onRetry={() => setPlaybackRetry((n) => n + 1)}
+              onRetry={() => {
+                observatory.retry();
+                setPlaybackRetry((n) => n + 1);
+              }}
               onClose={() => {
                 setPlaybackPlaying(false);
                 setPlaybackOpen(false);

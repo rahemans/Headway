@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
   fetchStationHeadways,
-  getCachedStationHeadways
+  getCachedStationHeadways,
+  isDateInCoverage,
+  OUT_OF_COVERAGE_MESSAGE,
+  refreshFeedMeta
 } from "./api";
 import type {
   DayType,
@@ -118,11 +121,25 @@ export default function StationServiceProfile({
     [dayType, initialDate, meta]
   );
 
+  const isOutOfCoverage = Boolean(
+    meta && serviceDate && !isDateInCoverage(serviceDate, meta.coverage)
+  );
+
   useEffect(() => {
     setSelectedDeparture(null);
     if (!serviceDate) {
       setLoading(!meta);
       setError(meta ? "Schedule date is unavailable." : "");
+      return;
+    }
+
+    if (isOutOfCoverage) {
+      abortRef.current?.abort();
+      setData(null);
+      setLoading(false);
+      setError(
+        `${OUT_OF_COVERAGE_MESSAGE}${meta ? ` Feed coverage: ${meta.coverage.start_date} – ${meta.coverage.end_date}.` : ""}`
+      );
       return;
     }
 
@@ -151,11 +168,20 @@ export default function StationServiceProfile({
       .catch((err) => {
         if (controller.signal.aborted) return;
         setLoading(false);
+        if (err instanceof ApiError && err.code === "gtfs_out_of_coverage") {
+          setData(null);
+          const start = err.coverageStart ?? meta?.coverage.start_date;
+          const end = err.coverageEnd ?? meta?.coverage.end_date;
+          const range = start && end ? ` Feed coverage: ${start} – ${end}.` : "";
+          setError(`${OUT_OF_COVERAGE_MESSAGE}${range}`);
+          void refreshFeedMeta().catch(() => {});
+          return;
+        }
         setError(err instanceof ApiError ? err.message : "Could not load scheduled service profile.");
       });
 
     return () => controller.abort();
-  }, [meta, retryCount, serviceDate, stationId]);
+  }, [isOutOfCoverage, meta, retryCount, serviceDate, stationId]);
 
   const activeDirection = useMemo(() => {
     if (!data || data.combined_by_direction.length === 0) return null;

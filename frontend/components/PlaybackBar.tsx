@@ -26,6 +26,7 @@ interface PlaybackBarProps {
   activeLines: string[];
   periodDepartures: number | null;
   hasService: boolean;
+  outOfCoverage?: boolean;
   loading: boolean;
   error: string;
   onRetry: () => void;
@@ -73,6 +74,7 @@ export default function PlaybackBar({
   activeLines,
   periodDepartures,
   hasService,
+  outOfCoverage,
   loading,
   error,
   onRetry,
@@ -122,7 +124,7 @@ export default function PlaybackBar({
             type="button"
             className="playback-btn is-primary"
             onClick={onTogglePlay}
-            disabled={loading || !hasService || Boolean(error)}
+            disabled={loading || !hasService || outOfCoverage || Boolean(error)}
             aria-label={playing ? "Pause playback" : "Play playback"}
           >
             {playing ? (
@@ -202,7 +204,7 @@ export default function PlaybackBar({
             max={timeRange.end_seconds}
             step={15}
             value={clampedSim}
-            disabled={loading || !hasService}
+            disabled={loading || !hasService || outOfCoverage || Boolean(error)}
             style={{ ["--progress" as string]: `${progressPct.toFixed(2)}%` }}
             onChange={(event) => onScrub(Number(event.target.value))}
           />
@@ -254,7 +256,7 @@ export default function PlaybackBar({
                 type="button"
                 className="playback-jump-btn"
                 onClick={() => onScrub(jump.seconds)}
-                disabled={loading || !hasService}
+                disabled={loading || !hasService || outOfCoverage || Boolean(error)}
               >
                 {jump.label}
               </button>
@@ -265,7 +267,10 @@ export default function PlaybackBar({
         <div className="playback-activity" role="status">
           {error ? (
             <span className="playback-error-inline">
-              {error}{" "}
+              {error}
+              {outOfCoverage && meta
+                ? ` Feed coverage: ${meta.coverage.start_date} – ${meta.coverage.end_date}.`
+                : ""}{" "}
               <button type="button" className="text-button" onClick={onRetry}>
                 Retry
               </button>

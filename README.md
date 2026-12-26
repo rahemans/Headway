@@ -163,11 +163,20 @@ npm --prefix frontend run dev
 Headway uses DART’s official static GTFS feed (`http://www.dart.org/transitdata/latest/google_transit.zip`, which redirects to `https://www.dart.org/transitdata/latest/google_transit.zip`).
 
 - **Initial startup:** If a valid `dart_gtfs.zip` already exists locally, Headway loads it immediately. If missing or invalid, it downloads and validates the latest feed automatically—a fresh clone requires no manual ZIP setup.
-- **Periodic checks:** A background daemon thread checks for updates on a configurable interval (default: every **6 hours**).
+- **Periodic checks:** A background daemon thread checks for updates on a configurable interval (default: **30 days / `2592000` seconds**, aligned with DART’s typical monthly schedule cycle without assuming an exact publish date). If a recent successful check is already recorded in `gtfs_metadata.json`, restarts wait the remaining time instead of performing redundant checks.
 - **Avoids wasted downloads:** Uses streaming `GET` *(never `HEAD`, as DART returns `404` on `HEAD`)* with `If-None-Match` (`ETag`) and `If-Modified-Since` (`Last-Modified`) headers when provided, and falls back to **SHA-256** content hashing when HTTP validators are absent.
 - **Concurrency protection:** A non-blocking process lock prevents overlapping downloads.
 - **Safe atomic replacement:** Downloads stream to a temporary file (100 MiB safety cap) in the same directory, verify ZIP CRC integrity, required files (`routes.txt`, `trips.txt`, `stops.txt`, `stop_times.txt`, and `calendar.txt` or `calendar_dates.txt`), rail route/trip parseability, and valid coverage dates before atomically replacing `dart_gtfs.zip`.
-- **Failure handling:** If DART is unreachable, returns a non-200 response, or serves a corrupt/invalid archive, the previous working feed is preserved untouched and the error is recorded in `gtfs_metadata.json` (and surfaced safely via `GET /gtfs/status`).
+- **Failure handling:** If DART is unreachable, returns a non-200 response, or serves a corrupt/invalid archive, the previous working feed and its coverage metadata are preserved untouched and the error is recorded in `gtfs_metadata.json` (and surfaced safely via `GET /gtfs/status`).
+
+### Dynamic service coverage
+
+Headway never hardcodes expiration dates. It derives inclusive service coverage directly from the installed GTFS feed (`feed_info.txt` when supplied, otherwise inferred from `calendar.txt` and added `calendar_dates.txt` exceptions).
+
+- **Within coverage, genuine zero service:** Returns HTTP `200` with empty departures / `has_service: false` / `status: "no_service"` (for example, a holiday removed via `calendar_dates.txt`).
+- **Outside coverage:** Backend endpoints return HTTP `503` with `code: "gtfs_out_of_coverage"`, `coverage_start`, and `coverage_end`. The frontend clears analytical overlays, disables playback for that date, shows the active feed coverage range, and displays:
+  > *"Schedule data unavailable for this date. Waiting for the next DART GTFS update."*
+- **After a feed update:** Caches automatically refresh via the feed’s version fingerprint, `/meta` and `/gtfs/status` expose the new coverage range, and the frontend automatically unlocks newly covered dates on retry or when returning to the tab.
 
 ### Storage location
 
@@ -182,7 +191,7 @@ Downloaded GTFS files and updater metadata are excluded from Git via `.gitignore
 | --- | --- | --- |
 | `HEADWAY_GTFS_URL` | `https://www.dart.org/transitdata/latest/google_transit.zip` | Source URL for DART’s static GTFS ZIP feed (`http` or `https` only). |
 | `HEADWAY_GTFS_DIR` | Repository root | Directory where `dart_gtfs.zip` and `gtfs_metadata.json` are stored. |
-| `HEADWAY_GTFS_UPDATE_INTERVAL_SECONDS` | `21600` (6 hours) | Periodic update check interval in seconds (`0` disables background polling). |
+| `HEADWAY_GTFS_UPDATE_INTERVAL_SECONDS` | `2592000` (30 days) | Periodic update check interval in seconds (`0` disables background polling). |
 | `HEADWAY_DISABLE_AUTO_UPDATE` | *(unset)* | Set to `1` to skip startup download and background update checks. |
 | `VITE_API_BASE_URL` | `http://127.0.0.1:8000` | Backend API base URL consumed by the Vite frontend. |
 

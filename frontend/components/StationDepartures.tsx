@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { apiBase } from "./api";
+import { apiBase, OUT_OF_COVERAGE_MESSAGE } from "./api";
 import { lines } from "./railMap";
 import { parseHeadsign } from "./transitLabels";
 
@@ -44,7 +44,13 @@ async function fetchSchedule(stationId: string, signal: AbortSignal): Promise<Sc
 
   if (!response.ok) {
     if (response.status === 503 && payload?.detail?.code === "gtfs_out_of_coverage") {
-      return { status: "error", message: "The current GTFS feed does not cover today’s schedule." };
+      const start = payload?.detail?.coverage_start as string | undefined;
+      const end = payload?.detail?.coverage_end as string | undefined;
+      const range = start && end ? ` Feed coverage: ${start} – ${end}.` : "";
+      return {
+        status: "error",
+        message: `${OUT_OF_COVERAGE_MESSAGE}${range}`
+      };
     }
     return { status: "error", message: "Scheduled departures are unavailable for this station." };
   }

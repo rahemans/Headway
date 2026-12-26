@@ -23,7 +23,7 @@ from gtfs_updater import (
 )
 from headways import get_feed_metadata, get_network_frequency, get_station_headways
 from playback import get_network_playback
-from service_calendar import FeedDateError
+from service_calendar import FeedDateError, get_feed_coverage
 from stations import station_catalog, station_stop_ids
 
 
@@ -44,7 +44,10 @@ async def lifespan(_app: FastAPI):
             result = ensure_local_feed(config)
             if result is not None:
                 logger.info("Initial GTFS check: %s (%s)", result.status, result.message)
-            stop_event, thread = start_background_updater(config)
+            stop_event, thread = start_background_updater(
+                config,
+                skip_immediate_check=result is not None,
+            )
         except Exception:  # pragma: no cover - defensive startup guard
             logger.exception("GTFS auto-update initialization failed.")
     try:
@@ -117,11 +120,32 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+def _out_of_coverage_error(error: FeedDateError) -> HTTPException:
+    detail: dict[str, str] = {
+        "code": "gtfs_out_of_coverage",
+        "message": str(error),
+    }
+    try:
+        coverage = get_feed_coverage()
+        detail["coverage_start"] = coverage.start_date.isoformat()
+        detail["coverage_end"] = coverage.end_date.isoformat()
+    except (OSError, BadZipFile, FeedChangedError, KeyError, ValueError):
+        pass
+    return HTTPException(503, detail=detail)
+
+
 @app.get("/gtfs/status")
 def gtfs_status() -> dict:
-    """Return GTFS feed update status and coverage metadata (without local file paths)."""
+    """Return GTFS feed update status and live coverage metadata (without local file paths)."""
     config = load_gtfs_config()
-    return read_gtfs_metadata(config)
+    metadata = read_gtfs_metadata(config)
+    try:
+        coverage = get_feed_coverage()
+        metadata["coverage_start"] = coverage.start_date.isoformat()
+        metadata["coverage_end"] = coverage.end_date.isoformat()
+    except (OSError, BadZipFile, FeedChangedError, KeyError, ValueError):
+        pass
+    return metadata
 
 
 @app.get("/meta", responses={
@@ -153,10 +177,7 @@ def network_frequency(
         validated_line = _validate_line(line)
         return get_network_frequency(service_date=service_date, window_key=window, line=validated_line)
     except FeedDateError as error:
-        raise HTTPException(503, detail={
-            "code": "gtfs_out_of_coverage",
-            "message": str(error),
-        }) from None
+        raise _out_of_coverage_error(error) from None
     except (OSError, BadZipFile, FeedChangedError, KeyError, ValueError):
         logger.exception("Unable to compute network frequency")
         raise HTTPException(503, detail={
@@ -176,10 +197,7 @@ def network_playback(
     try:
         return get_network_playback(service_date=service_date)
     except FeedDateError as error:
-        raise HTTPException(503, detail={
-            "code": "gtfs_out_of_coverage",
-            "message": str(error),
-        }) from None
+        raise _out_of_coverage_error(error) from None
     except (OSError, BadZipFile, FeedChangedError, KeyError, ValueError):
         logger.exception("Unable to prepare network playback data")
         raise HTTPException(503, detail={
@@ -217,10 +235,7 @@ def station_headways(
         validated_line = _validate_line(line)
         return get_station_headways(station_id=station_id, service_date=service_date, line=validated_line)
     except FeedDateError as error:
-        raise HTTPException(503, detail={
-            "code": "gtfs_out_of_coverage",
-            "message": str(error),
-        }) from None
+        raise _out_of_coverage_error(error) from None
     except (OSError, BadZipFile, FeedChangedError, KeyError, ValueError):
         logger.exception("Unable to compute station headways")
         raise HTTPException(503, detail={
@@ -260,10 +275,7 @@ def station_departures(
         if get_feed_version() != version:
             raise FeedChangedError("GTFS ZIP changed during the request.")
     except FeedDateError as error:
-        raise HTTPException(503, detail={
-            "code": "gtfs_out_of_coverage",
-            "message": str(error),
-        }) from None
+        raise _out_of_coverage_error(error) from None
     except (OSError, BadZipFile, FeedChangedError, KeyError, ValueError):
         logger.exception("Unable to read the GTFS schedule")
         raise HTTPException(503, detail={
