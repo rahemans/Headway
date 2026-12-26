@@ -13,7 +13,10 @@ import type {
   StationStatus
 } from "./api";
 
+export type ThemeMode = "light" | "dark";
+
 export const LIBERTY_STYLE = "https://tiles.openfreemap.org/styles/liberty";
+export const DARK_STYLE = "https://tiles.openfreemap.org/styles/dark";
 
 // Rounded outward from the public rail route and station extents.
 export const networkBounds: LngLatBoundsLike = [[-97.33, 32.65], [-96.56, 33.04]];
@@ -52,12 +55,29 @@ export const FREQUENCY_BUCKETS = [
   { label: "No service", color: "#9aa8b2", width: 2.0, dashed: true }
 ] as const;
 
+export const FREQUENCY_BUCKETS_DARK = [
+  { label: "20+ / hr", color: "#dcf1f7", width: 7.4 },
+  { label: "15–19 / hr", color: "#96cde0", width: 6.1 },
+  { label: "10–14 / hr", color: "#63adc7", width: 4.9 },
+  { label: "5–9 / hr", color: "#3c83a6", width: 3.7 },
+  { label: "< 5 / hr", color: "#2a6280", width: 2.6 },
+  { label: "No service", color: "#6c7f90", width: 2.0, dashed: true }
+] as const;
+
 export const HEADWAY_STATION_BUCKETS = [
   { label: "≤ 6 min", color: "#0d2f42" },
   { label: "7–12 min", color: "#164d68" },
   { label: "13–20 min", color: "#247291" },
   { label: "21–35 min", color: "#5b9eb5" },
   { label: "> 35 min", color: "#9dc3d1" }
+] as const;
+
+export const HEADWAY_STATION_BUCKETS_DARK = [
+  { label: "≤ 6 min", color: "#dcf1f7" },
+  { label: "7–12 min", color: "#96cde0" },
+  { label: "13–20 min", color: "#63adc7" },
+  { label: "21–35 min", color: "#3c83a6" },
+  { label: "> 35 min", color: "#2a6280" }
 ] as const;
 
 export const GAP_BUCKETS = [
@@ -68,11 +88,26 @@ export const GAP_BUCKETS = [
   { key: "no_service", label: "No service", color: "#c4cdd3", dashed: true }
 ] as const;
 
+export const GAP_BUCKETS_DARK = [
+  { key: "none", label: "Consistent rhythm", color: "#6d8091" },
+  { key: "moderate", label: "Moderate gap", color: "#e8a841" },
+  { key: "high", label: "High gap", color: "#e87338" },
+  { key: "severe", label: "Severe gap", color: "#e05252" },
+  { key: "no_service", label: "No service", color: "#4d5e6d", dashed: true }
+] as const;
+
 export const COMPARE_BUCKETS = [
   { key: "unchanged", label: "Unchanged", color: "#94a4af" },
   { key: "reduced", label: "Reduced service", color: "#d99026" },
   { key: "no_service", label: "No weekend service", color: "#a62626", dashed: true },
   { key: "increased", label: "Increased service", color: "#1c6b5a" }
+] as const;
+
+export const COMPARE_BUCKETS_DARK = [
+  { key: "unchanged", label: "Unchanged", color: "#6d8091" },
+  { key: "reduced", label: "Reduced service", color: "#e8a841" },
+  { key: "no_service", label: "No weekend service", color: "#e05252", dashed: true },
+  { key: "increased", label: "Increased service", color: "#3ca58e" }
 ] as const;
 
 interface StationProperties {
@@ -181,6 +216,21 @@ const SEGMENT_FREQ_COLOR: ExpressionSpecification = [
   "#0d2f42"
 ];
 
+const SEGMENT_FREQ_COLOR_DARK: ExpressionSpecification = [
+  "case",
+  ["<=", ["coalesce", ["get", "trips_per_hour_total"], 0], 0],
+  "#6c7f90",
+  ["<", ["get", "trips_per_hour_total"], 5],
+  "#2a6280",
+  ["<", ["get", "trips_per_hour_total"], 10],
+  "#3c83a6",
+  ["<", ["get", "trips_per_hour_total"], 15],
+  "#63adc7",
+  ["<", ["get", "trips_per_hour_total"], 20],
+  "#96cde0",
+  "#dcf1f7"
+];
+
 const SEGMENT_FREQ_WIDTH: ExpressionSpecification = [
   "case",
   ["<=", ["coalesce", ["get", "trips_per_hour_total"], 0], 0],
@@ -212,6 +262,22 @@ const GAP_COLOR: ExpressionSpecification = [
   "#94a4af"
 ];
 
+const GAP_COLOR_DARK: ExpressionSpecification = [
+  "match",
+  ["get", "gap_severity"],
+  "severe",
+  "#e05252",
+  "high",
+  "#e87338",
+  "moderate",
+  "#e8a841",
+  "insufficient_data",
+  "#7e96a8",
+  "no_service",
+  "#4d5e6d",
+  "#6d8091"
+];
+
 const COMPARE_COLOR: ExpressionSpecification = [
   "match",
   ["get", "cmp_status"],
@@ -224,6 +290,20 @@ const COMPARE_COLOR: ExpressionSpecification = [
   "pass_through",
   "#ffffff",
   "#94a4af"
+];
+
+const COMPARE_COLOR_DARK: ExpressionSpecification = [
+  "match",
+  ["get", "cmp_status"],
+  "no_service",
+  "#e05252",
+  "reduced",
+  "#e8a841",
+  "increased",
+  "#3ca58e",
+  "pass_through",
+  "#1a2b40",
+  "#6d8091"
 ];
 
 const SEGMENT_COMPARE_WIDTH: ExpressionSpecification = [
@@ -287,6 +367,27 @@ const STATION_FREQ_COLOR: ExpressionSpecification = [
   "#9dc3d1"
 ];
 
+const STATION_FREQ_COLOR_DARK: ExpressionSpecification = [
+  "case",
+  ["==", ["get", "status"], "pass_through_only"],
+  "#1a2b40",
+  ["==", ["get", "status"], "no_service"],
+  "#4d5e6d",
+  ["!", ["has", "median_headway_minutes"]],
+  "#6c7f90",
+  ["==", ["get", "median_headway_minutes"], null],
+  "#6c7f90",
+  ["<=", ["get", "median_headway_minutes"], 6],
+  "#dcf1f7",
+  ["<=", ["get", "median_headway_minutes"], 12],
+  "#96cde0",
+  ["<=", ["get", "median_headway_minutes"], 20],
+  "#63adc7",
+  ["<=", ["get", "median_headway_minutes"], 35],
+  "#3c83a6",
+  "#2a6280"
+];
+
 const STATION_FREQ_RADIUS: ExpressionSpecification = [
   "case",
   ["==", ["get", "status"], "pass_through_only"],
@@ -315,6 +416,13 @@ const STATION_GAP_COLOR: ExpressionSpecification = [
   GAP_COLOR
 ];
 
+const STATION_GAP_COLOR_DARK: ExpressionSpecification = [
+  "case",
+  ["==", ["get", "status"], "pass_through_only"],
+  "#1a2b40",
+  GAP_COLOR_DARK
+];
+
 const STATION_GAP_RADIUS: ExpressionSpecification = [
   "match",
   ["get", "gap_severity"],
@@ -337,7 +445,69 @@ const COMMUTER_STATION_FILTER: ExpressionSpecification = [
   ["in", "TRE", ["coalesce", ["get", "active_lines"], ["literal", []]]]
 ];
 
-export function addRailLayers(map: Map, routes: FeatureCollection, stations: StationCollection) {
+export function applyThemeMapColors(map: Map, theme: ThemeMode) {
+  const dark = theme === "dark";
+  if (map.getLayer("rail-casing")) {
+    map.setPaintProperty("rail-casing", "line-color", [
+      "match",
+      ["get", "line"],
+      "SILVER",
+      dark ? "#546372" : "#626970",
+      "TRE",
+      dark ? "#8fa6c4" : "#ffffff",
+      dark ? "#0b1420" : "#ffffff"
+    ]);
+  }
+  if (map.getLayer("rail-stations")) {
+    map.setPaintProperty("rail-stations", "circle-color", [
+      "case",
+      ["==", ["get", "status"], "pass_through_only"],
+      dark ? "#1e3044" : "#e7ecef",
+      dark ? "#0d1a29" : "#ffffff"
+    ]);
+    map.setPaintProperty("rail-stations", "circle-stroke-color", [
+      "case",
+      ["==", ["get", "status"], "pass_through_only"],
+      dark ? "#8ca0b5" : "#687883",
+      dark ? "#d8e3ee" : "#243643"
+    ]);
+  }
+  if (map.getLayer("analytics-segment-casing")) {
+    map.setPaintProperty("analytics-segment-casing", "line-color", dark ? "#0b1420" : "#ffffff");
+  }
+  if (map.getLayer("analytics-segment-hover")) {
+    map.setPaintProperty("analytics-segment-hover", "line-color", dark ? "#e8f0f7" : "#172731");
+  }
+  if (map.getLayer("analytics-station-mode-rings")) {
+    map.setPaintProperty("analytics-station-mode-rings", "circle-stroke-color", dark ? "#9bb4d0" : "#112458");
+  }
+  if (map.getLayer("analytics-stations")) {
+    map.setPaintProperty("analytics-stations", "circle-stroke-color", [
+      "case",
+      ["==", ["get", "status"], "pass_through_only"],
+      dark ? "#95a8bc" : "#50616d",
+      dark ? "#0b1420" : "#ffffff"
+    ]);
+  }
+  if (map.getLayer("analytics-station-hover")) {
+    map.setPaintProperty("analytics-station-hover", "circle-stroke-color", dark ? "#e8f0f7" : "#172731");
+  }
+  if (map.getLayer("rail-station-selection")) {
+    map.setPaintProperty("rail-station-selection", "circle-stroke-color", dark ? "#FEC006" : "#12638c");
+  }
+  if (map.getLayer("playback-train-halo")) {
+    map.setPaintProperty("playback-train-halo", "circle-color", dark ? "#0b1420" : "#ffffff");
+    map.setPaintProperty("playback-train-halo", "circle-stroke-color", dark ? "#dce7f2" : "#172731");
+    map.setPaintProperty("playback-train-halo", "circle-stroke-opacity", dark ? 0.62 : 0.48);
+  }
+}
+
+export function addRailLayers(
+  map: Map,
+  routes: FeatureCollection,
+  stations: StationCollection,
+  theme: ThemeMode = "light"
+) {
   map.addSource("rail-routes", { type: "geojson", data: routes });
   map.addSource("rail-stations", { type: "geojson", data: stations });
   map.addSource("analytics-segments", { type: "geojson", data: EMPTY_SEGMENTS });
@@ -360,7 +530,7 @@ export function addRailLayers(map: Map, routes: FeatureCollection, stations: Sta
     id: "rail-routes",
     type: "line",
     source: "rail-routes",
-    layout: { "line-join": "round", "line-cap": "butt" },
+    layout: { "line-join": "round", "line-cap": "round" },
     paint: {
       "line-color": ["get", "color"],
       "line-width": ROUTE_WIDTH_EXPRESSION,
@@ -539,9 +709,12 @@ export function addRailLayers(map: Map, routes: FeatureCollection, stations: Sta
     layout: { visibility: "none" },
     paint: { "circle-radius": 13, "circle-opacity": 0 }
   });
+
+  applyThemeMapColors(map, theme);
 }
 
-export function applyLensStyling(map: Map, lens: MapLens, comparing = false) {
+export function applyLensStyling(map: Map, lens: MapLens, comparing = false, theme: ThemeMode = "light") {
+  const dark = theme === "dark";
   const showLines = lens === "lines";
   for (const id of LINE_LAYER_IDS) {
     if (map.getLayer(id)) {
@@ -554,30 +727,31 @@ export function applyLensStyling(map: Map, lens: MapLens, comparing = false) {
     }
   }
 
+  applyThemeMapColors(map, theme);
   if (showLines) return;
 
   if (lens === "frequency" && comparing) {
-    map.setPaintProperty("analytics-segments", "line-color", COMPARE_COLOR);
+    map.setPaintProperty("analytics-segments", "line-color", dark ? COMPARE_COLOR_DARK : COMPARE_COLOR);
     map.setPaintProperty("analytics-segments", "line-width", SEGMENT_COMPARE_WIDTH);
-    map.setPaintProperty("analytics-segments-dashed", "line-color", "#a62626");
+    map.setPaintProperty("analytics-segments-dashed", "line-color", dark ? "#e05252" : "#a62626");
     map.setPaintProperty("analytics-segment-casing", "line-width", ["+", SEGMENT_COMPARE_WIDTH, 2.4]);
-    map.setPaintProperty("analytics-stations", "circle-color", COMPARE_COLOR);
+    map.setPaintProperty("analytics-stations", "circle-color", dark ? COMPARE_COLOR_DARK : COMPARE_COLOR);
     map.setPaintProperty("analytics-stations", "circle-radius", STATION_COMPARE_RADIUS);
     map.setPaintProperty("analytics-station-mode-rings", "circle-radius", ["+", STATION_COMPARE_RADIUS, 3.6]);
   } else if (lens === "frequency") {
-    map.setPaintProperty("analytics-segments", "line-color", SEGMENT_FREQ_COLOR);
+    map.setPaintProperty("analytics-segments", "line-color", dark ? SEGMENT_FREQ_COLOR_DARK : SEGMENT_FREQ_COLOR);
     map.setPaintProperty("analytics-segments", "line-width", SEGMENT_FREQ_WIDTH);
-    map.setPaintProperty("analytics-segments-dashed", "line-color", "#9aa8b2");
+    map.setPaintProperty("analytics-segments-dashed", "line-color", dark ? "#6c7f90" : "#9aa8b2");
     map.setPaintProperty("analytics-segment-casing", "line-width", ["+", SEGMENT_FREQ_WIDTH, 2.4]);
-    map.setPaintProperty("analytics-stations", "circle-color", STATION_FREQ_COLOR);
+    map.setPaintProperty("analytics-stations", "circle-color", dark ? STATION_FREQ_COLOR_DARK : STATION_FREQ_COLOR);
     map.setPaintProperty("analytics-stations", "circle-radius", STATION_FREQ_RADIUS);
     map.setPaintProperty("analytics-station-mode-rings", "circle-radius", ["+", STATION_FREQ_RADIUS, 3.6]);
   } else {
-    map.setPaintProperty("analytics-segments", "line-color", GAP_COLOR);
+    map.setPaintProperty("analytics-segments", "line-color", dark ? GAP_COLOR_DARK : GAP_COLOR);
     map.setPaintProperty("analytics-segments", "line-width", SEGMENT_GAP_WIDTH);
-    map.setPaintProperty("analytics-segments-dashed", "line-color", "#9aa8b2");
+    map.setPaintProperty("analytics-segments-dashed", "line-color", dark ? "#6c7f90" : "#9aa8b2");
     map.setPaintProperty("analytics-segment-casing", "line-width", ["+", SEGMENT_GAP_WIDTH, 2.4]);
-    map.setPaintProperty("analytics-stations", "circle-color", STATION_GAP_COLOR);
+    map.setPaintProperty("analytics-stations", "circle-color", dark ? STATION_GAP_COLOR_DARK : STATION_GAP_COLOR);
     map.setPaintProperty("analytics-stations", "circle-radius", STATION_GAP_RADIUS);
     map.setPaintProperty("analytics-station-mode-rings", "circle-radius", ["+", STATION_GAP_RADIUS, 3.6]);
   }
@@ -621,9 +795,10 @@ function ensureTrainIcon(map: Map) {
   map.addImage(TRAIN_ICON_ID, imgData, { sdf: true, pixelRatio: 2 });
 }
 
-export function addPlaybackLayer(map: Map) {
+export function addPlaybackLayer(map: Map, theme: ThemeMode = "light") {
   if (map.getSource("playback-trains")) return;
   ensureTrainIcon(map);
+  const dark = theme === "dark";
 
   map.addSource("playback-trains", {
     type: "geojson",
@@ -637,10 +812,10 @@ export function addPlaybackLayer(map: Map) {
     source: "playback-trains",
     paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 6.2, 11, 7.6, 14, 9.6],
-      "circle-color": "#ffffff",
-      "circle-stroke-color": "#172731",
+      "circle-color": dark ? "#0b1420" : "#ffffff",
+      "circle-stroke-color": dark ? "#dce7f2" : "#172731",
       "circle-stroke-width": 1.1,
-      "circle-stroke-opacity": 0.48
+      "circle-stroke-opacity": dark ? 0.62 : 0.48
     }
   });
 

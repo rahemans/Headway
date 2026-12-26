@@ -2,9 +2,6 @@ import type { DayType, FeedMeta, MapLens, TimeWindowKey } from "./api";
 
 interface ObservatoryControlsProps {
   lens: MapLens;
-  onLensChange: (lens: MapLens) => void;
-  playbackOpen: boolean;
-  onTogglePlayback: () => void;
   meta: FeedMeta | null;
   dayType: DayType;
   onDayTypeChange: (dayType: DayType) => void;
@@ -21,12 +18,6 @@ interface ObservatoryControlsProps {
   isPartialLineSelection: boolean;
   isNoLineSelection: boolean;
 }
-
-const LENSES: { key: MapLens; label: string }[] = [
-  { key: "lines", label: "Lines" },
-  { key: "frequency", label: "Frequency" },
-  { key: "gaps", label: "Gaps" }
-];
 
 const DAY_OPTIONS: { key: Exclude<DayType, "custom">; label: string }[] = [
   { key: "weekday", label: "Weekday" },
@@ -54,9 +45,6 @@ const WINDOW_ORDER: TimeWindowKey[] = [
 
 export default function ObservatoryControls({
   lens,
-  onLensChange,
-  playbackOpen,
-  onTogglePlayback,
   meta,
   dayType,
   onDayTypeChange,
@@ -73,101 +61,82 @@ export default function ObservatoryControls({
   isPartialLineSelection,
   isNoLineSelection
 }: ObservatoryControlsProps) {
+  if (lens === "lines") return null;
+
   const windowOptions = meta
     ? [...meta.time_windows].sort(
         (a, b) => WINDOW_ORDER.indexOf(a.key) - WINDOW_ORDER.indexOf(b.key)
       )
     : FALLBACK_WINDOWS;
 
-  const isAnalytical = lens !== "lines";
-
   return (
-    <div className="observatory-hud" role="region" aria-label="Map observatory controls">
+    <div className="observatory-hud" role="region" aria-label="Schedule filter controls">
       <div className="hud-primary-row">
-        <div className="lens-switcher" role="group" aria-label="Map lens">
-          {LENSES.map((item) => (
+        <div className="hud-seg-group" role="group" aria-label="Service day">
+          {DAY_OPTIONS.map((option) => (
             <button
-              key={item.key}
+              key={option.key}
               type="button"
-              className="lens-button"
-              aria-pressed={lens === item.key}
-              onClick={() => onLensChange(item.key)}
+              className="hud-seg-btn"
+              aria-pressed={dayType === option.key}
+              onClick={() => onDayTypeChange(option.key)}
             >
-              {item.label}
+              {option.label}
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          className="playback-toggle-btn"
-          aria-pressed={playbackOpen}
-          onClick={onTogglePlayback}
-        >
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M7 5.2v13.6a1 1 0 0 0 1.5.86l11.2-6.8a1 1 0 0 0 0-1.72L8.5 4.34A1 1 0 0 0 7 5.2Z" />
-          </svg>
-          <span>Playback</span>
-        </button>
-        {isAnalytical && loading && (
+
+        {meta && (
+          <input
+            type="date"
+            className="hud-date-input"
+            aria-label="Service date"
+            min={meta.coverage.start_date}
+            max={meta.coverage.end_date}
+            value={activeDate}
+            onChange={(event) => {
+              if (event.target.value) onCustomDateChange(event.target.value);
+            }}
+          />
+        )}
+
+        <span className="hud-divider" aria-hidden="true" />
+
+        <div className="hud-window-strip" role="group" aria-label="Time window">
+          {windowOptions.map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              className="hud-window-btn"
+              aria-pressed={windowKey === option.key}
+              onClick={() => onWindowChange(option.key)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+
+        {canCompareWeekday && (
+          <>
+            <span className="hud-divider" aria-hidden="true" />
+            <button
+              type="button"
+              className="hud-compare-btn"
+              aria-pressed={compareToWeekday}
+              onClick={() => onCompareToWeekdayChange(!compareToWeekday)}
+            >
+              vs. Weekday
+            </button>
+          </>
+        )}
+
+        {loading && (
           <span className="hud-status" role="status">Updating…</span>
         )}
       </div>
 
-      {isAnalytical && (
-        <div className="hud-controls">
-          <div className="hud-row">
-            <div className="pill-group" role="group" aria-label="Service day">
-              {DAY_OPTIONS.map((option) => (
-                <button
-                  key={option.key}
-                  type="button"
-                  className="pill-button"
-                  aria-pressed={dayType === option.key}
-                  onClick={() => onDayTypeChange(option.key)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-            {meta && (
-              <input
-                type="date"
-                className="hud-date-input"
-                aria-label="Service date"
-                min={meta.coverage.start_date}
-                max={meta.coverage.end_date}
-                value={activeDate}
-                onChange={(event) => {
-                  if (event.target.value) onCustomDateChange(event.target.value);
-                }}
-              />
-            )}
-            {canCompareWeekday && (
-              <button
-                type="button"
-                className="pill-button compare-toggle-pill"
-                aria-pressed={compareToWeekday}
-                onClick={() => onCompareToWeekdayChange(!compareToWeekday)}
-              >
-                vs. Weekday
-              </button>
-            )}
-          </div>
-
-          <div className="hud-row pill-group-scroll" role="group" aria-label="Time window">
-            {windowOptions.map((option) => (
-              <button
-                key={option.key}
-                type="button"
-                className="pill-button"
-                aria-pressed={windowKey === option.key}
-                onClick={() => onWindowChange(option.key)}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-
+      {(isPartialLineSelection || isNoLineSelection || error) && (
+        <div className="hud-feedback-row">
           {isPartialLineSelection && !isNoLineSelection && (
             <p className="hud-note" role="status">
               Showing full-network corridor metrics across all serving lines.

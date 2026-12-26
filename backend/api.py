@@ -1,18 +1,26 @@
 """Local HTTP interface for Headway's scheduled rail departure engine."""
 
+from contextlib import asynccontextmanager
 from datetime import date
 import logging
+import os
 from typing import Annotated, Literal
 from zipfile import BadZipFile
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Path, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 import pandas as pd
 from pydantic import AwareDatetime, BaseModel
 
-from departures import get_upcoming_departures
+from departures import _rail_trips, get_upcoming_departures
 from gtfs_loader import FeedChangedError, get_feed_version
+from gtfs_updater import (
+    ensure_local_feed,
+    load_config as load_gtfs_config,
+    read_metadata as read_gtfs_metadata,
+    start_background_updater,
+)
 from headways import get_feed_metadata, get_network_frequency, get_station_headways
 from playback import get_network_playback
 from service_calendar import FeedDateError
@@ -20,17 +28,68 @@ from stations import station_catalog, station_stop_ids
 
 
 TimeWindowKey = Literal["all_day", "am_peak", "midday", "pm_peak", "evening", "late_night"]
+StationIdParam = Annotated[str, Path(min_length=1, max_length=64)]
 
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Headway API", description="Scheduled DART rail departures and network analytics.")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    stop_event = None
+    thread = None
+    if os.environ.get("HEADWAY_DISABLE_AUTO_UPDATE") != "1":
+        try:
+            config = load_gtfs_config()
+            result = ensure_local_feed(config)
+            if result is not None:
+                logger.info("Initial GTFS check: %s (%s)", result.status, result.message)
+            stop_event, thread = start_background_updater(config)
+        except Exception:  # pragma: no cover - defensive startup guard
+            logger.exception("GTFS auto-update initialization failed.")
+    try:
+        yield
+    finally:
+        if stop_event is not None:
+            stop_event.set()
+        if thread is not None:
+            thread.join(timeout=2.0)
+
+
+app = FastAPI(
+    title="Headway API",
+    description="Scheduled DART rail departures and network analytics.",
+    lifespan=lifespan,
+)
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_methods=["GET"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    return response
+
+
+def _validate_line(line: str | None) -> str | None:
+    if line is None:
+        return None
+    normalized = line.strip().upper()
+    trips = _rail_trips(get_feed_version())
+    known_lines = {str(name).strip().upper() for name in trips["route_short_name"].dropna().unique()}
+    if normalized not in known_lines:
+        raise HTTPException(422, detail={
+            "code": "invalid_line",
+            "message": "Unknown rail line.",
+        })
+    return normalized
 
 
 class Departure(BaseModel):
@@ -56,6 +115,13 @@ def _text_or_none(value):
 def health() -> dict[str, str]:
     """Check that the API process can serve requests."""
     return {"status": "ok"}
+
+
+@app.get("/gtfs/status")
+def gtfs_status() -> dict:
+    """Return GTFS feed update status and coverage metadata (without local file paths)."""
+    config = load_gtfs_config()
+    return read_gtfs_metadata(config)
 
 
 @app.get("/meta", responses={
@@ -84,7 +150,8 @@ def network_frequency(
 ) -> dict:
     """Return MapLibre-ready GeoJSON stations and corridor segments for a day and window."""
     try:
-        return get_network_frequency(service_date=service_date, window_key=window, line=line)
+        validated_line = _validate_line(line)
+        return get_network_frequency(service_date=service_date, window_key=window, line=validated_line)
     except FeedDateError as error:
         raise HTTPException(503, detail={
             "code": "gtfs_out_of_coverage",
@@ -126,7 +193,7 @@ def network_playback(
     503: {"description": "Schedule coverage or data is unavailable"},
 })
 def station_headways(
-    station_id: str,
+    station_id: StationIdParam,
     service_date: Annotated[date | None, Query(alias="date")] = None,
     line: Annotated[str | None, Query(min_length=1, max_length=20)] = None,
 ) -> dict:
@@ -147,7 +214,8 @@ def station_headways(
         })
 
     try:
-        return get_station_headways(station_id=station_id, service_date=service_date, line=line)
+        validated_line = _validate_line(line)
+        return get_station_headways(station_id=station_id, service_date=service_date, line=validated_line)
     except FeedDateError as error:
         raise HTTPException(503, detail={
             "code": "gtfs_out_of_coverage",
@@ -166,7 +234,7 @@ def station_headways(
     503: {"description": "Schedule coverage or data is unavailable"},
 })
 def station_departures(
-    station_id: str,
+    station_id: StationIdParam,
     limit: Annotated[int, Query(ge=1, le=50)] = 6,
 ) -> StationDepartures:
     """Return the next scheduled rail departures for a map station."""

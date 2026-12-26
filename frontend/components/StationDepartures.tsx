@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { apiBase } from "./api";
 import { lines } from "./railMap";
 import { parseHeadsign } from "./transitLabels";
 
-const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)
-  ?.trim().replace(/\/+$/, "") || "http://127.0.0.1:8000";
 const refreshInterval = 30_000;
 const requestTimeout = 10_000;
 const centralTime = new Intl.DateTimeFormat("en-US", {
@@ -118,9 +117,16 @@ export default function StationDepartures({ stationId }: { stationId: string }) 
 
   return (
     <section className="station-departures" aria-labelledby="scheduled-departures">
-      <h3 id="scheduled-departures">Scheduled departures</h3>
+      <div className="departures-header">
+        <h3 id="scheduled-departures">Scheduled departures</h3>
+        <span className="departures-live-note">Timetable · not live</span>
+      </div>
       {schedule.status === "loading" && (
-        <p className="departure-status" role="status">Loading departures…</p>
+        <div className="departure-skeleton" role="status" aria-label="Loading departures">
+          <div className="skeleton-dep-row" />
+          <div className="skeleton-dep-row" />
+          <div className="skeleton-dep-row" />
+        </div>
       )}
       {schedule.status === "error" && (
         <p className="departure-status" role="status">{schedule.message}</p>
@@ -137,9 +143,9 @@ export default function StationDepartures({ stationId }: { stationId: string }) 
               return (
                 <li className="departure-row" key={`${departure.departure_time}-${departure.route}-${index}`}>
                   <span className="departure-indicator" aria-hidden="true" style={{ backgroundColor: line?.color }} />
-                  <div>
+                  <div className="departure-info">
                     <div className="departure-destination">{destination}</div>
-                    <div className="departure-route">{direction ? `${route}, ${direction}` : route}</div>
+                    <div className="departure-route">{direction ? `${route} · ${direction}` : route}</div>
                   </div>
                   <div className="departure-timing">
                     <span className="departure-minutes">{departure.minutes_until_departure} min</span>
@@ -155,7 +161,7 @@ export default function StationDepartures({ stationId }: { stationId: string }) 
       )}
       <footer className="departure-footer">
         <span>Scheduled GTFS data</span>
-        {moreBelow && <span aria-hidden="true">More below</span>}
+        {moreBelow && <span className="departure-more" aria-hidden="true">Scroll for more</span>}
       </footer>
     </section>
   );

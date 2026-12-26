@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import type { DayType, FeedMeta } from "./api";
 import {
   formatPlaybackClock,
@@ -11,6 +12,7 @@ import type { LineId } from "./railMap";
 interface PlaybackBarProps {
   meta: FeedMeta | null;
   dayType: DayType;
+  serviceDate?: string;
   onDayTypeChange: (dayType: Exclude<DayType, "custom">) => void;
   simSeconds: number;
   timeRange: { start_seconds: number; end_seconds: number };
@@ -36,9 +38,28 @@ const DAY_PILLS: { key: Exclude<DayType, "custom">; label: string }[] = [
   { key: "sunday", label: "Sun" }
 ];
 
+function formatServiceDateLabel(isoDate?: string): string | null {
+  if (!isoDate) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!match) return isoDate;
+  const d = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
+function formatAxisHour(seconds: number): string {
+  const nextDay = seconds >= 24 * 3600;
+  const wrapped = ((seconds % (24 * 3600)) + 24 * 3600) % (24 * 3600);
+  const hour24 = Math.floor(wrapped / 3600);
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  const suffix = hour24 >= 12 ? "p" : "a";
+  return nextDay ? `${hour12}${suffix}+` : `${hour12}${suffix}`;
+}
+
 export default function PlaybackBar({
   meta,
   dayType,
+  serviceDate,
   onDayTypeChange,
   simSeconds,
   timeRange,
@@ -60,6 +81,38 @@ export default function PlaybackBar({
   const clock = formatPlaybackClock(simSeconds);
   const period = getServicePeriod(simSeconds);
   const orderedActiveLines = lines.filter((line) => activeLines.includes(line.id));
+  const dateLabel = formatServiceDateLabel(serviceDate);
+
+  const clampedSim = Math.min(Math.max(simSeconds, timeRange.start_seconds), timeRange.end_seconds);
+  const span = Math.max(1, timeRange.end_seconds - timeRange.start_seconds);
+  const progressPct = ((clampedSim - timeRange.start_seconds) / span) * 100;
+
+  const axisTicks = useMemo(() => {
+    const step = 4 * 3600;
+    const firstMultiple = Math.ceil(timeRange.start_seconds / step) * step;
+    const ticks: { seconds: number; pct: number; label: string }[] = [];
+    for (let t = firstMultiple; t <= timeRange.end_seconds; t += step) {
+      const pct = ((t - timeRange.start_seconds) / span) * 100;
+      if (pct >= 0 && pct <= 100) {
+        ticks.push({ seconds: t, pct, label: formatAxisHour(t) });
+      }
+    }
+    if (ticks.length === 0 || ticks[0].pct > 6) {
+      ticks.unshift({
+        seconds: timeRange.start_seconds,
+        pct: 0,
+        label: formatAxisHour(timeRange.start_seconds)
+      });
+    }
+    if (ticks[ticks.length - 1].pct < 94) {
+      ticks.push({
+        seconds: timeRange.end_seconds,
+        pct: 100,
+        label: formatAxisHour(timeRange.end_seconds)
+      });
+    }
+    return ticks;
+  }, [span, timeRange.end_seconds, timeRange.start_seconds]);
 
   return (
     <section className="playback-bar" aria-label="Scheduled network playback controls">
@@ -74,12 +127,12 @@ export default function PlaybackBar({
           >
             {playing ? (
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-                <rect x="6" y="5" width="4" height="14" rx="1" />
-                <rect x="14" y="5" width="4" height="14" rx="1" />
+                <rect x="6" y="5" width="4.2" height="14" rx="1" />
+                <rect x="13.8" y="5" width="4.2" height="14" rx="1" />
               </svg>
             ) : (
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M7 5.2v13.6a1 1 0 0 0 1.5.86l11.2-6.8a1 1 0 0 0 0-1.72L8.5 4.34A1 1 0 0 0 7 5.2Z" />
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="playback-play-icon">
+                <path d="M7.5 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8a1 1 0 0 0-1.5.86Z" />
               </svg>
             )}
           </button>
@@ -91,7 +144,7 @@ export default function PlaybackBar({
             aria-label="Reset playback"
             title="Reset to start of day"
           >
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 9a8 8 0 1 1 0 6M4 4v5h5" />
             </svg>
           </button>
@@ -100,17 +153,24 @@ export default function PlaybackBar({
               {clock.time}
               {clock.nextDay && <span className="playback-next-day">+1d</span>}
             </span>
-            <span className="playback-period-pill">{period.label}</span>
+            <div className="playback-clock-meta">
+              <span className="playback-period-pill">{period.label}</span>
+              {dateLabel && (
+                <span className="playback-date" title={`Representative schedule date: ${serviceDate}`}>
+                  {dateLabel}
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
         <div className="playback-meta-right">
-          <div className="playback-speeds" role="group" aria-label="Playback speed">
+          <div className="playback-seg-group" role="group" aria-label="Playback speed">
             {PLAYBACK_SPEEDS.map((s) => (
               <button
                 key={s}
                 type="button"
-                className="pill-button playback-mini-pill"
+                className="playback-seg-btn"
                 aria-pressed={speed === s}
                 onClick={() => onSpeedChange(s)}
               >
@@ -125,40 +185,59 @@ export default function PlaybackBar({
             aria-label="Close playback"
             title="Close playback"
           >
-            ×
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
           </button>
         </div>
       </div>
 
-      <div className="playback-scrubber-row">
-        <span className="playback-bound">
-          {formatPlaybackClock(timeRange.start_seconds).time}
-        </span>
-        <input
-          type="range"
-          className="playback-scrubber"
-          aria-label="Simulated time of day"
-          min={timeRange.start_seconds}
-          max={timeRange.end_seconds}
-          step={15}
-          value={Math.min(Math.max(simSeconds, timeRange.start_seconds), timeRange.end_seconds)}
-          disabled={loading || !hasService}
-          onChange={(event) => onScrub(Number(event.target.value))}
-        />
-        <span className="playback-bound">
-          {formatPlaybackClock(timeRange.end_seconds).time}
-          {timeRange.end_seconds >= 24 * 3600 ? "+" : ""}
-        </span>
+      <div className="playback-timeline">
+        <div className="playback-scrubber-wrap">
+          <input
+            type="range"
+            className="playback-scrubber"
+            aria-label="Simulated time of day"
+            min={timeRange.start_seconds}
+            max={timeRange.end_seconds}
+            step={15}
+            value={clampedSim}
+            disabled={loading || !hasService}
+            style={{ ["--progress" as string]: `${progressPct.toFixed(2)}%` }}
+            onChange={(event) => onScrub(Number(event.target.value))}
+          />
+        </div>
+        <div className="playback-axis" aria-hidden="true">
+          {axisTicks.map((tick, index) => {
+            const isStart = index === 0;
+            const isEnd = index === axisTicks.length - 1;
+            const classes = isStart
+              ? "playback-axis-tick is-start"
+              : isEnd
+              ? "playback-axis-tick is-end"
+              : "playback-axis-tick";
+            return (
+              <span
+                key={tick.seconds}
+                className={classes}
+                style={{ left: `${tick.pct.toFixed(2)}%` }}
+              >
+                <span className="playback-tick-mark" />
+                <span className="playback-tick-label">{tick.label}</span>
+              </span>
+            );
+          })}
+        </div>
       </div>
 
       <div className="playback-bottom-row">
         <div className="playback-groups">
-          <div className="pill-group" role="group" aria-label="Playback service day">
+          <div className="playback-seg-group" role="group" aria-label="Playback service day">
             {DAY_PILLS.map((pill) => (
               <button
                 key={pill.key}
                 type="button"
-                className="pill-button playback-mini-pill"
+                className="playback-seg-btn"
                 aria-pressed={dayType === pill.key}
                 disabled={!meta}
                 onClick={() => onDayTypeChange(pill.key)}
@@ -168,12 +247,12 @@ export default function PlaybackBar({
             ))}
           </div>
 
-          <div className="pill-group" role="group" aria-label="Jump to service period">
+          <div className="playback-jumps" role="group" aria-label="Jump to service period">
             {PERIOD_JUMPS.map((jump) => (
               <button
                 key={jump.key}
                 type="button"
-                className="pill-button playback-mini-pill"
+                className="playback-jump-btn"
                 onClick={() => onScrub(jump.seconds)}
                 disabled={loading || !hasService}
               >
@@ -201,7 +280,10 @@ export default function PlaybackBar({
                 <strong>{activeTrainCount}</strong> {activeTrainCount === 1 ? "train" : "trains"}
               </span>
               {orderedActiveLines.length > 0 && (
-                <span className="playback-active-dots" aria-label={`Active lines: ${orderedActiveLines.map((l) => l.id).join(", ")}`}>
+                <span
+                  className="playback-active-dots"
+                  aria-label={`Active lines: ${orderedActiveLines.map((l) => l.id).join(", ")}`}
+                >
                   {orderedActiveLines.map((line) => (
                     <span
                       key={line.id}

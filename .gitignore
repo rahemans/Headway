@@ -31,8 +31,11 @@ Thumbs.db
 *.log
 npm-debug.log*
 
-# Raw transit datasets
+# Raw transit datasets and generated updater metadata
 *.zip
+gtfs_metadata.json
+.dart_gtfs_*.tmp
+.gtfs_meta_*.tmp
 
 # Local archives and backups
 /archive/

@@ -22,6 +22,7 @@ import {
   addPlaybackLayer,
   addRailLayers,
   applyLensStyling,
+  DARK_STYLE,
   EMPTY_SEGMENTS,
   EMPTY_STATIONS,
   LIBERTY_STYLE,
@@ -32,7 +33,7 @@ import {
   updateAnalyticsSources,
   updatePlaybackTrains
 } from "./railMap";
-import type { LineId, Station, StationCollection } from "./railMap";
+import type { LineId, Station, StationCollection, ThemeMode } from "./railMap";
 import StationDepartures from "./StationDepartures";
 import StationServiceProfile from "./StationServiceProfile";
 import { formatTransitName } from "./transitLabels";
@@ -43,20 +44,44 @@ const mobileLayout = "(max-width: 720px)";
 
 setWorkerUrl(`${assetBase}maplibre/maplibre-gl-worker.mjs`);
 
-type IconName = "train" | "panel" | "search" | "close" | "reset";
+type IconName = "train" | "panel" | "search" | "close" | "reset" | "sun" | "moon";
 
 const iconPaths: Record<IconName, string> = {
   train: "M7 17l-2 3m12-3 2 3M6 10h12M9 14h.01m5.99 0h.01M9 3h6a4 4 0 0 1 4 4v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V7a4 4 0 0 1 4-4Z",
   panel: "M4 5h16v14H4zM9 5v14",
   search: "m20 20-4-4m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
   close: "m6 6 12 12M18 6 6 18",
-  reset: "M4 9a8 8 0 1 1 0 6M4 4v5h5"
+  reset: "M4 9a8 8 0 1 1 0 6M4 4v5h5",
+  sun: "M12 4v2m0 12v2m8-8h-2M6 12H4m13.66-5.66-1.42 1.42M7.76 16.24l-1.42 1.42m11.32 0-1.42-1.42M7.76 7.76 6.34 6.34M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
+  moon: "M20 14.2A8 8 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2Z"
 };
+
+const THEME_STORAGE_KEY = "headway-theme";
+
+function readInitialTheme(): ThemeMode {
+  if (typeof document !== "undefined" && document.documentElement.dataset.theme === "dark") {
+    return "dark";
+  }
+  return "light";
+}
+
+function applyDocumentTheme(next: ThemeMode) {
+  const root = document.documentElement;
+  root.classList.add("theme-changing");
+  root.dataset.theme = next;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", next === "dark" ? "#0B1726" : "#FFFFFF");
+  window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
+      root.classList.remove("theme-changing");
+    });
+  });
+}
 
 function Icon({ name }: { name: IconName }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
       <path d={iconPaths[name]} />
     </svg>
   );
@@ -78,6 +103,41 @@ function ServiceLabels({ station }: { station: Station }) {
   );
 }
 
+function StationLineDots({ station }: { station: Station }) {
+  if (station.properties.status === "pass_through_only") {
+    return (
+      <span className="station-pass-tag" title="Pass-through only · no boarding">
+        Pass
+      </span>
+    );
+  }
+  const serving = stationLines(station.properties.lines);
+  return (
+    <span className="station-line-dots" aria-label={serving.map((l) => l.label).join(", ")}>
+      {serving.map((line) => (
+        <span
+          key={line.id}
+          className="station-line-bar"
+          style={{ backgroundColor: line.color }}
+          title={line.label}
+          aria-hidden="true"
+        />
+      ))}
+    </span>
+  );
+}
+
+const MASTHEAD_LENSES: { key: MapLens; label: string }[] = [
+  { key: "lines", label: "Lines" },
+  { key: "frequency", label: "Frequency" },
+  { key: "gaps", label: "Gaps" }
+];
+
+function shortLineName(line: { id: LineId; label: string }): string {
+  if (line.id === "TRE") return "TRE";
+  return line.label.replace(/ Line$/, "");
+}
+
 export default function TransitExplorer() {
   const hostRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LibreMap | null>(null);
@@ -88,6 +148,7 @@ export default function TransitExplorer() {
     routes: FeatureCollection;
     stations: StationCollection;
   } | null>(null);
+  const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
   const [styleReady, setStyleReady] = useState(false);
   const [layersReady, setLayersReady] = useState(false);
   const [selected, setSelected] = useState<LineId[]>(lines.map((line) => line.id));
@@ -131,7 +192,10 @@ export default function TransitExplorer() {
   const selectedSetRef = useRef<Set<string>>(new Set(selected));
   const trainFeaturesRef = useRef<Map<string, ActiveTrainProperties>>(new Map());
   const playbackAbortRef = useRef<AbortController | null>(null);
+  const themeRef = useRef<ThemeMode>(theme);
+  const appliedStyleThemeRef = useRef<ThemeMode>(theme);
 
+  themeRef.current = theme;
   lensRef.current = observatory.lens;
   networkRef.current = observatory.networkData;
   metaRef.current = observatory.meta;
@@ -365,14 +429,27 @@ export default function TransitExplorer() {
     return () => abort.abort();
   }, []);
 
+  function handleToggleTheme() {
+    const next: ThemeMode = theme === "dark" ? "light" : "dark";
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors (private browsing / restricted environments).
+    }
+    applyDocumentTheme(next);
+    setTheme(next);
+  }
+
   useEffect(() => {
     if (!hostRef.current) return;
     let map: LibreMap;
+    const initialTheme = themeRef.current;
+    appliedStyleThemeRef.current = initialTheme;
 
     try {
       map = new LibreMap({
         container: hostRef.current,
-        style: LIBERTY_STYLE,
+        style: initialTheme === "dark" ? DARK_STYLE : LIBERTY_STYLE,
         bounds: networkBounds,
         fitBoundsOptions: networkView
       });
@@ -395,83 +472,16 @@ export default function TransitExplorer() {
     });
     map.on("pitchend", () => setTilted(map.getPitch() > 1));
 
-    const observer = new ResizeObserver(() => map.resize());
-    observer.observe(hostRef.current);
-
-    return () => {
-      observer.disconnect();
-      map.remove();
-      mapRef.current = null;
-    };
-  }, []);
-
-  // Enrich station metadata with GTFS-derived active lines and status from /meta
-  // so Lines view reflects accurate associations (e.g. Orange to Parker Rd, Convention Center).
-  const enrichedStations = useMemo<StationCollection | null>(() => {
-    if (!railData) return null;
-    const metaStations = observatory.meta?.stations;
-    if (!metaStations) return railData.stations;
-    return {
-      type: "FeatureCollection",
-      features: railData.stations.features.map((station) => {
-        const gtfs = metaStations[station.properties.stop_id];
-        if (!gtfs) return station;
-        return {
-          ...station,
-          properties: {
-            ...station.properties,
-            lines: gtfs.active_lines,
-            status: gtfs.status,
-            pass_through_trips: gtfs.pass_through_trips
-          }
-        };
-      })
-    };
-  }, [observatory.meta, railData]);
-
-  stationsRef.current = enrichedStations?.features ?? [];
-
-  // Keep the active station panel synchronized when GTFS metadata finishes loading.
-  useEffect(() => {
-    if (!activeStation || !enrichedStations) return;
-    const fresh = enrichedStations.features.find(
-      (station) => station.properties.stop_id === activeStation.properties.stop_id
-    );
-    if (fresh && fresh !== activeStation) {
-      setActiveStation(fresh);
-    }
-  }, [activeStation, enrichedStations]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !layersReady || !enrichedStations) return;
-    const source = map.getSource("rail-stations") as GeoJSONSource | undefined;
-    source?.setData(enrichedStations);
-  }, [enrichedStations, layersReady]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !styleReady || !railData || map.getSource("rail-routes")) return;
-
-    try {
-      addRailLayers(map, railData.routes, enrichedStations ?? railData.stations);
-      addPlaybackLayer(map);
-    } catch {
-      setMapError("The rail layers could not be added to the map.");
-      return;
-    }
-    setLayersReady(true);
-
     const canHover = matchMedia("(hover: hover)").matches;
 
     function clearHoverVisuals() {
-      if (map && map.getLayer("analytics-station-hover")) {
+      if (map.getLayer("analytics-station-hover")) {
         map.setFilter("analytics-station-hover", ["==", ["get", "station_id"], ""]);
       }
-      if (map && map.getLayer("analytics-segment-hover")) {
+      if (map.getLayer("analytics-segment-hover")) {
         map.setFilter("analytics-segment-hover", ["==", ["get", "segment_id"], ""]);
       }
-      if (map) map.getCanvas().style.cursor = "";
+      map.getCanvas().style.cursor = "";
     }
 
     map.on("click", (event) => {
@@ -532,9 +542,17 @@ export default function TransitExplorer() {
       setPinnedTarget(null);
     });
 
+    const onCanvasLeave = () => {
+      clearHoverVisuals();
+      setHoverTarget(null);
+    };
+
     if (canHover) {
       map.on("mousemove", (event) => {
         const currentLens = lensRef.current;
+        const panelRect = map.getContainer().parentElement?.getBoundingClientRect();
+        const hx = panelRect ? event.originalEvent.clientX - panelRect.left : event.point.x;
+        const hy = panelRect ? event.originalEvent.clientY - panelRect.top : event.point.y;
 
         if (currentLens === "lines") {
           const hits = map.getLayer("rail-station-targets")
@@ -547,8 +565,8 @@ export default function TransitExplorer() {
               map.getCanvas().style.cursor = "pointer";
               setHoverTarget({
                 kind: "line-station",
-                x: event.point.x,
-                y: event.point.y,
+                x: hx,
+                y: hy,
                 stationId: st.properties.stop_id,
                 name: st.properties.name,
                 lineIds: stationLines(st.properties.lines).map((l) => l.id),
@@ -567,8 +585,8 @@ export default function TransitExplorer() {
               map.getCanvas().style.cursor = "pointer";
               setHoverTarget({
                 kind: "train",
-                x: event.point.x,
-                y: event.point.y,
+                x: hx,
+                y: hy,
                 train
               });
               return;
@@ -594,8 +612,8 @@ export default function TransitExplorer() {
             map.setFilter("analytics-segment-hover", ["==", ["get", "segment_id"], ""]);
             setHoverTarget({
               kind: "analytics-station",
-              x: event.point.x,
-              y: event.point.y,
+              x: hx,
+              y: hy,
               station: stFeature.properties,
               compare: stationCompareRef.current.get(sid!)
             });
@@ -617,8 +635,8 @@ export default function TransitExplorer() {
             map.setFilter("analytics-station-hover", ["==", ["get", "station_id"], ""]);
             setHoverTarget({
               kind: "analytics-segment",
-              x: event.point.x,
-              y: event.point.y,
+              x: hx,
+              y: hy,
               segment: segFeature.properties,
               compare: segmentCompareRef.current.get(segId!)
             });
@@ -636,8 +654,8 @@ export default function TransitExplorer() {
             map.getCanvas().style.cursor = "pointer";
             setHoverTarget({
               kind: "train",
-              x: event.point.x,
-              y: event.point.y,
+              x: hx,
+              y: hy,
               train
             });
             return;
@@ -648,25 +666,108 @@ export default function TransitExplorer() {
         setHoverTarget(null);
       });
 
-      const onCanvasLeave = () => {
-        clearHoverVisuals();
-        setHoverTarget(null);
-      };
       map.getCanvas().addEventListener("mouseleave", onCanvasLeave);
-      return () => {
-        map.getCanvas().removeEventListener("mouseleave", onCanvasLeave);
-      };
+    }
+
+    const observer = new ResizeObserver(() => map.resize());
+    observer.observe(hostRef.current);
+
+    return () => {
+      if (canHover) map.getCanvas().removeEventListener("mouseleave", onCanvasLeave);
+      observer.disconnect();
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  // Swap OpenFreeMap basemap style smoothly when switching between light and dark themes.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || appliedStyleThemeRef.current === theme) return;
+    appliedStyleThemeRef.current = theme;
+    setStyleReady(false);
+    setLayersReady(false);
+    const onStyleLoad = () => {
+      if (appliedStyleThemeRef.current === theme) {
+        setStyleReady(true);
+      }
+    };
+    map.once("style.load", onStyleLoad);
+    map.setStyle(theme === "dark" ? DARK_STYLE : LIBERTY_STYLE);
+    return () => {
+      map.off("style.load", onStyleLoad);
+    };
+  }, [theme]);
+
+  // Enrich station metadata with GTFS-derived active lines and status from /meta
+  // so Lines view reflects accurate associations (e.g. Orange to Parker Rd, Convention Center).
+  const enrichedStations = useMemo<StationCollection | null>(() => {
+    if (!railData) return null;
+    const metaStations = observatory.meta?.stations;
+    if (!metaStations) return railData.stations;
+    return {
+      type: "FeatureCollection",
+      features: railData.stations.features.map((station) => {
+        const gtfs = metaStations[station.properties.stop_id];
+        if (!gtfs) return station;
+        return {
+          ...station,
+          properties: {
+            ...station.properties,
+            lines: gtfs.active_lines,
+            status: gtfs.status,
+            pass_through_trips: gtfs.pass_through_trips
+          }
+        };
+      })
+    };
+  }, [observatory.meta, railData]);
+
+  stationsRef.current = enrichedStations?.features ?? [];
+
+  // Keep the active station panel synchronized when GTFS metadata finishes loading.
+  useEffect(() => {
+    if (!activeStation || !enrichedStations) return;
+    const fresh = enrichedStations.features.find(
+      (station) => station.properties.stop_id === activeStation.properties.stop_id
+    );
+    if (fresh && fresh !== activeStation) {
+      setActiveStation(fresh);
+    }
+  }, [activeStation, enrichedStations]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !layersReady || !enrichedStations) return;
+    const source = map.getSource("rail-stations") as GeoJSONSource | undefined;
+    source?.setData(enrichedStations);
+  }, [enrichedStations, layersReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady || !railData || map.getSource("rail-routes")) return;
+
+    try {
+      addRailLayers(map, railData.routes, enrichedStations ?? railData.stations, themeRef.current);
+      addPlaybackLayer(map, themeRef.current);
+    } catch {
+      setMapError("The rail layers could not be added to the map.");
+      return;
+    }
+    setLayersReady(true);
+    if (playbackOpenRef.current && playbackDataRef.current) {
+      renderTrainsAt(simSecondsRef.current, false);
     }
   }, [enrichedStations, railData, styleReady]);
 
-  // Apply lens visibility & paint expressions whenever the active lens or compare state changes.
+  // Apply lens visibility & paint expressions whenever the active lens, compare state, or theme changes.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !layersReady) return;
-    applyLensStyling(map, observatory.lens, isCompareReady);
+    applyLensStyling(map, observatory.lens, isCompareReady, theme);
     setHoverTarget(null);
     setPinnedTarget(null);
-  }, [isCompareReady, layersReady, observatory.lens]);
+  }, [isCompareReady, layersReady, observatory.lens, theme]);
 
   // Keep analytics GeoJSON sources synced with backend response, compare state, and line checkboxes.
   useEffect(() => {
@@ -767,29 +868,103 @@ export default function TransitExplorer() {
   return (
     <div className="shell">
       <header className="topbar">
-        <div className="brand">
-          <div className="brand-mark"><Icon name="train" /></div>
-          <div>
-            <h1>Headway</h1>
-            <span>Dallas–Fort Worth rail</span>
+        <div className="topbar-left">
+          <div className="brand">
+            <h1 className="brand-title">
+              <img
+                src={`${assetBase}brand/${theme === "dark" ? "headway-logo-dark.svg" : "headway-logo.svg"}`}
+                alt="Headway"
+                className="brand-logo"
+                width="619"
+                height="110"
+              />
+            </h1>
+            <span className="brand-subtitle">DFW Rail Observatory</span>
           </div>
+          <span className="topbar-divider" aria-hidden="true" />
+          <button className="explorer-toggle" type="button" ref={explorerToggleRef}
+            aria-expanded={sidebarOpen} aria-controls="network-explorer"
+            onClick={() => setSidebarOpen((open) => !open)}>
+            <Icon name="panel" />
+            <span>Explore</span>
+          </button>
         </div>
-        <button className="explorer-toggle" type="button" ref={explorerToggleRef}
-          aria-expanded={sidebarOpen} aria-controls="network-explorer"
-          onClick={() => setSidebarOpen((open) => !open)}>
-          <Icon name="panel" />
-          <span>Explore</span>
-        </button>
+
+        <nav
+          className="masthead-lenses"
+          aria-label="Map lens"
+          style={{ ["--active-index" as string]: Math.max(0, MASTHEAD_LENSES.findIndex((l) => l.key === observatory.lens)) }}
+        >
+          <span className="masthead-lens-track" aria-hidden="true">
+            <span className="masthead-lens-underline" />
+          </span>
+          {MASTHEAD_LENSES.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className="masthead-lens-btn"
+              aria-pressed={observatory.lens === item.key}
+              onClick={() => observatory.setLens(item.key)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="topbar-right">
+          <span className="masthead-meta" aria-hidden="true">
+            {railData ? `${lines.length} lines · ${railData.stations.features.length} stations` : "Scheduled GTFS"}
+          </span>
+          <button
+            type="button"
+            className="theme-toggle-btn"
+            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            title={theme === "dark" ? "Light theme" : "Dark theme"}
+            onClick={handleToggleTheme}
+          >
+            <Icon name={theme === "dark" ? "sun" : "moon"} />
+          </button>
+          <button
+            type="button"
+            className="playback-toggle-btn"
+            aria-pressed={playbackOpen}
+            onClick={handleTogglePlayback}
+          >
+            {playbackOpen ? (
+              <span className="playback-live-dot" aria-hidden="true" />
+            ) : (
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M7.5 5.2v13.6a1 1 0 0 0 1.5.86l11.2-6.8a1 1 0 0 0 0-1.72L9 4.34a1 1 0 0 0-1.5.86Z" />
+              </svg>
+            )}
+            <span>Playback</span>
+          </button>
+        </div>
       </header>
 
-      <main className="workspace">
-        <aside hidden={!sidebarOpen} id="network-explorer" className="sidebar" aria-label="Network explorer"
+      <main className="workspace" data-sidebar-open={sidebarOpen}>
+        <div
+          className="sidebar-backdrop"
+          aria-hidden="true"
+          onClick={closeExplorer}
+        />
+        <aside id="network-explorer" className="sidebar"
+          aria-label="Network explorer"
+          aria-hidden={!sidebarOpen}
+          inert={!sidebarOpen ? true : undefined}
           data-mobile-view={mobileView}
           onKeyDown={(event) => {
             if (event.key === "Escape") closeExplorer();
           }}>
           <div className="panel-header">
-            <h2>Network explorer</h2>
+            <div className="panel-header-titles">
+              <h2>Network index</h2>
+              <span className="panel-header-meta">
+                {railData
+                  ? `${selected.length} of ${lines.length} lines · ${visibleStations.length} stations`
+                  : "Loading rail network…"}
+              </span>
+            </div>
             <button className="icon-button" type="button" onClick={closeExplorer} aria-label="Close explorer">
               <Icon name="close" />
             </button>
@@ -805,38 +980,58 @@ export default function TransitExplorer() {
           <div className="sidebar-content">
             <section className="routes-section" aria-labelledby="routes-title">
               <div className="section-heading">
-                <h3 id="routes-title">Rail lines</h3>
+                <h3 id="routes-title">Lines</h3>
                 <button className="text-button" type="button" onClick={() =>
                   setSelected(selected.length === lines.length ? [] : lines.map((line) => line.id))
                 }>
                   {selected.length === lines.length ? "Clear all" : "Show all"}
                 </button>
               </div>
-              <div className="line-list">
-                {lines.map((line) => (
-                  <label className="line-option" key={line.id}>
-                    <span className="line-swatch" style={{ backgroundColor: line.color }} />
-                    <span>{line.label}</span>
-                    <input type="checkbox" checked={selected.includes(line.id)} onChange={() =>
-                      setSelected((current) => current.includes(line.id)
-                        ? current.filter((id) => id !== line.id)
-                        : [...current, line.id])
-                    } />
-                  </label>
-                ))}
+              <div className="line-grid">
+                {lines.map((line) => {
+                  const checked = selected.includes(line.id);
+                  return (
+                    <label
+                      className={checked ? "line-chip is-active" : "line-chip"}
+                      key={line.id}
+                      style={{ ["--line-color" as string]: line.color }}
+                    >
+                      <input
+                        className="sr-only"
+                        type="checkbox"
+                        checked={checked}
+                        aria-label={line.label}
+                        onChange={() =>
+                          setSelected((current) => current.includes(line.id)
+                            ? current.filter((id) => id !== line.id)
+                            : [...current, line.id])
+                        }
+                      />
+                      <span className="line-chip-bar" aria-hidden="true" />
+                      <span className="line-chip-label">{shortLineName(line)}</span>
+                      <span className="line-chip-check" aria-hidden="true">
+                        {checked ? (
+                          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M3.5 8.5 6.5 11.5 12.5 5" />
+                          </svg>
+                        ) : null}
+                      </span>
+                    </label>
+                  );
+                })}
               </div>
             </section>
 
             <section className="stations-section" aria-labelledby="stations-title">
               <div className="section-heading">
-                <h3 id="stations-title"><label htmlFor="station-search">Station search</label></h3>
+                <h3 id="stations-title"><label htmlFor="station-search">Stations</label></h3>
                 <span className="result-count" role="status">
                   {railData ? `${visibleStations.length} shown` : ""}
                 </span>
               </div>
               <div className="search-field">
                 <Icon name="search" />
-                <input id="station-search" type="search" ref={searchRef} placeholder="Search by name"
+                <input id="station-search" type="search" ref={searchRef} placeholder="Search stations"
                   value={query} onChange={(event) => setQuery(event.target.value)} />
                 {query && (
                   <button className="icon-button" type="button" aria-label="Clear station search"
@@ -853,7 +1048,7 @@ export default function TransitExplorer() {
                         aria-current={activeStation?.properties.stop_id === station.properties.stop_id || undefined}
                         onClick={() => chooseStation(station)}>
                         <span className="station-name">{formatTransitName(station.properties.name)}</span>
-                        <ServiceLabels station={station} />
+                        <StationLineDots station={station} />
                       </button>
                     </li>
                   ))}
@@ -868,8 +1063,8 @@ export default function TransitExplorer() {
           </div>
           <footer className="sidebar-footer">
             {observatory.meta
-              ? `GTFS schedule: ${observatory.meta.coverage.start_date} – ${observatory.meta.coverage.end_date}`
-              : "Source: scheduled GTFS data"}
+              ? `GTFS schedule · ${observatory.meta.coverage.start_date} – ${observatory.meta.coverage.end_date}`
+              : "Source · scheduled GTFS data"}
           </footer>
         </aside>
 
@@ -878,9 +1073,6 @@ export default function TransitExplorer() {
 
           <ObservatoryControls
             lens={observatory.lens}
-            onLensChange={observatory.setLens}
-            playbackOpen={playbackOpen}
-            onTogglePlayback={handleTogglePlayback}
             meta={observatory.meta}
             dayType={observatory.dayType}
             onDayTypeChange={observatory.selectDayType}
@@ -910,12 +1102,13 @@ export default function TransitExplorer() {
             </button>
           </div>
 
-          <MapLegend lens={observatory.lens} raised={playbackOpen} comparing={isCompareReady} />
+          <MapLegend lens={observatory.lens} raised={playbackOpen} comparing={isCompareReady} theme={theme} />
 
           {playbackOpen && (
             <PlaybackBar
               meta={observatory.meta}
               dayType={playbackDayType}
+              serviceDate={playbackDate}
               onDayTypeChange={(next) => {
                 setPlaybackPlaying(false);
                 setPlaybackDayType(next);
@@ -966,7 +1159,7 @@ export default function TransitExplorer() {
           )}
 
           {(mapError || dataError) && (
-            <div className={observatory.lens === "lines" ? "map-error is-offset-sm" : "map-error is-offset"} role="status">
+            <div className={observatory.lens === "lines" ? "map-error" : "map-error is-offset-sm"} role="status">
               {mapError && <p>{mapError}</p>}
               {dataError && <p>{dataError}</p>}
             </div>
@@ -982,7 +1175,13 @@ export default function TransitExplorer() {
                 </button>
               </div>
               <ServiceLabels station={activeStation} />
-              <div className="station-tabs" role="tablist" aria-label="Station view">
+              <div
+                className="station-tabs"
+                role="tablist"
+                aria-label="Station view"
+                style={{ ["--tab-index" as string]: stationTab === "departures" ? 0 : 1 }}
+              >
+                <span className="station-tab-underline" aria-hidden="true" />
                 <button
                   type="button"
                   role="tab"

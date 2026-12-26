@@ -31,7 +31,7 @@ const DAY_PILLS: { key: Exclude<DayType, "custom">; label: string }[] = [
 ];
 
 const WINDOW_PILLS: { key: TimeWindowKey; label: string }[] = [
-  { key: "all_day", label: "All day" },
+  { key: "all_day", label: "All" },
   { key: "am_peak", label: "AM" },
   { key: "midday", label: "Mid" },
   { key: "pm_peak", label: "PM" },
@@ -64,7 +64,7 @@ function fmtSpan(firstSec: number | null, lastSec: number | null): string {
 }
 
 function modeLabel(mode: string): string {
-  if (mode === "commuter_rail") return "Commuter rail";
+  if (mode === "commuter_rail") return "Commuter";
   if (mode === "light_rail") return "Light rail";
   if (mode === "metro") return "Metro";
   return "Rail";
@@ -84,6 +84,15 @@ function resolveDateForDay(meta: FeedMeta | null, dayType: DayType, fallbackDate
     meta.representative_dates.saturday?.service_date ??
     meta.representative_dates.sunday?.service_date ??
     fallbackDate
+  );
+}
+
+function DisclosureChevron() {
+  return (
+    <svg className="profile-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none"
+      stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m4 6 4 4 4-4" />
+    </svg>
   );
 }
 
@@ -156,6 +165,11 @@ export default function StationServiceProfile({
     );
   }, [data, directionKey]);
 
+  const hasMultipleModes = useMemo(() => {
+    if (!data) return false;
+    return new Set(data.combined_by_direction.map((d) => d.service_mode)).size > 1;
+  }, [data]);
+
   // Match strictly the (line, direction_id) pairs belonging to the active direction
   // so light rail and commuter rail / opposite directions never mix in the breakdown.
   const matchingLines = useMemo(() => {
@@ -173,15 +187,18 @@ export default function StationServiceProfile({
       ? activeMetrics.gap_severity
       : null;
 
+  const activeWindowLabel = WINDOW_PILLS.find((w) => w.key === windowKey)?.label ?? "All";
+
   return (
     <div className="service-profile" aria-label="Scheduled service profile">
+      {/* Compact single-row Day + Window controls */}
       <div className="profile-control-bar">
-        <div className="pill-group" role="group" aria-label="Service day profile">
+        <div className="profile-seg-group" role="group" aria-label="Service day profile">
           {DAY_PILLS.map((pill) => (
             <button
               key={pill.key}
               type="button"
-              className="pill-button profile-pill"
+              className="profile-seg-btn"
               aria-pressed={dayType === pill.key}
               onClick={() => {
                 setDayType(pill.key);
@@ -192,7 +209,7 @@ export default function StationServiceProfile({
             </button>
           ))}
         </div>
-        {loading && <span className="profile-loading" role="status">Loading…</span>}
+        {loading && <span className="profile-loading" role="status">Updating…</span>}
       </div>
 
       {error && (
@@ -205,7 +222,11 @@ export default function StationServiceProfile({
       )}
 
       {!error && !data && loading && (
-        <p className="departure-status" role="status">Loading scheduled service profile…</p>
+        <div className="profile-skeleton" role="status" aria-label="Loading scheduled service profile">
+          <div className="skeleton-bar is-wide" />
+          <div className="skeleton-bar is-chart" />
+          <div className="skeleton-bar is-metrics" />
+        </div>
       )}
 
       {data && data.status === "pass_through_only" && (
@@ -222,7 +243,7 @@ export default function StationServiceProfile({
 
       {data && data.status === "active" && activeDirection && activeMetrics && (
         <div className="profile-body">
-          {/* Direction selector — never merges opposite directions or modes */}
+          {/* Streamlined direction selector — calm pills instead of boxed cards */}
           <div className="profile-directions" role="group" aria-label="Travel direction">
             {data.combined_by_direction.map((dir) => {
               const isSelected = dir.direction_key === activeDirection.direction_key;
@@ -230,15 +251,19 @@ export default function StationServiceProfile({
                 <button
                   key={dir.direction_key}
                   type="button"
-                  className="direction-chip"
+                  className={isSelected ? "direction-pill is-active" : "direction-pill"}
                   aria-pressed={isSelected}
                   onClick={() => {
                     setDirectionKey(dir.direction_key);
                     setSelectedDeparture(null);
                   }}
                 >
-                  <span className="direction-chip-top">
-                    <span className="direction-mode-tag">{modeLabel(dir.service_mode)}</span>
+                  <span className="direction-pill-dest">
+                    {dir.toward_station_name
+                      ? `→ ${formatTransitName(dir.toward_station_name)}`
+                      : dir.compass}
+                  </span>
+                  <span className="direction-pill-meta">
                     <span className="direction-dots" aria-hidden="true">
                       {dir.lines.map((lineId) => (
                         <span
@@ -248,24 +273,22 @@ export default function StationServiceProfile({
                         />
                       ))}
                     </span>
-                  </span>
-                  <span className="direction-chip-dest">
-                    {dir.toward_station_name
-                      ? `→ ${formatTransitName(dir.toward_station_name)}`
-                      : dir.compass}
+                    {hasMultipleModes && (
+                      <span className="direction-mode-tag">{modeLabel(dir.service_mode)}</span>
+                    )}
                   </span>
                 </button>
               );
             })}
           </div>
 
-          {/* Window selector */}
+          {/* Quiet text-tab window filter */}
           <div className="profile-window-row" role="group" aria-label="Time window">
             {WINDOW_PILLS.map((pill) => (
               <button
                 key={pill.key}
                 type="button"
-                className="pill-button profile-window-pill"
+                className="profile-window-btn"
                 aria-pressed={windowKey === pill.key}
                 onClick={() => {
                   setWindowKey(pill.key);
@@ -277,7 +300,7 @@ export default function StationServiceProfile({
             ))}
           </div>
 
-          {/* Pure SVG chronological departure timeline */}
+          {/* Hero visual: generous unboxed SVG departure timeline */}
           <DepartureTimeline
             departures={activeDirection.departures}
             lines={activeDirection.lines}
@@ -286,16 +309,18 @@ export default function StationServiceProfile({
             onSelectDeparture={setSelectedDeparture}
           />
 
-          {/* Headline scheduled metrics directly from backend */}
-          <div className="profile-metrics">
+          {/* Cohesive headline metrics strip (typographic, zero nested boxes) */}
+          <div className="profile-metrics-strip">
             <div className="profile-metric">
-              <span className="profile-metric-label">Median headway</span>
+              <span className="profile-metric-label">Median wait</span>
               <strong>{fmtNum(activeMetrics.median_headway_minutes, " min")}</strong>
             </div>
             <div className="profile-metric">
               <span className="profile-metric-label">
                 Trips / hr
-                {activeMetrics.rate_basis === "service_span" && <span className="metric-sub"> (span)</span>}
+                {activeMetrics.rate_basis === "service_span" && (
+                  <span className="metric-sub" title="Computed across active service span"> (span)</span>
+                )}
               </span>
               <strong>{fmtNum(activeMetrics.trips_per_hour)}</strong>
             </div>
@@ -312,76 +337,87 @@ export default function StationServiceProfile({
 
           <div className="profile-span-row">
             <span>
-              <strong>First / last:</strong>{" "}
-              {fmtSpan(activeMetrics.first_departure_seconds, activeMetrics.last_departure_seconds)}
+              Service span: <strong>{fmtSpan(activeMetrics.first_departure_seconds, activeMetrics.last_departure_seconds)}</strong>
             </span>
             {activeMetrics.departures === 1 && (
-              <span className="profile-hint-inline">1 departure (spacing n/a)</span>
+              <span className="profile-hint-inline">1 departure</span>
             )}
           </div>
 
-          {/* Peak vs. Off-Peak comparison strip */}
-          <div className="profile-compare">
-            <div className="profile-section-label">Peak vs. off-peak (selected direction)</div>
-            <div className="compare-grid">
-              {COMPARE_WINDOWS.map((cw) => {
-                const m = activeDirection.windows[cw.key];
-                const isActive = windowKey === cw.key;
-                return (
-                  <button
-                    key={cw.key}
-                    type="button"
-                    className={isActive ? "compare-cell is-active" : "compare-cell"}
-                    onClick={() => {
-                      setWindowKey(cw.key);
-                      setSelectedDeparture(null);
-                    }}
-                  >
-                    <span className="compare-label">{cw.label}</span>
-                    <strong>{fmtNum(m.median_headway_minutes, "m")}</strong>
-                    <span className="compare-rate">{fmtNum(m.trips_per_hour, "/hr")}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Per-line breakdown for the active direction */}
-          {matchingLines.length > 0 && (
-            <div className="profile-lines">
-              <div className="profile-section-label">
-                By line ({WINDOW_PILLS.find((w) => w.key === windowKey)?.label ?? "All day"})
-              </div>
-              <ul className="profile-line-list">
-                {matchingLines.map((entry) => {
-                  const m = entry.windows[windowKey];
-                  const lineMeta = lineById[entry.line as LineId];
+          {/* Secondary collapsible sections keep primary view breathable */}
+          <div className="profile-disclosures">
+            <details className="profile-disclosure">
+              <summary className="profile-disclosure-summary">
+                <span>Peak vs. off-peak</span>
+                <span className="profile-disclosure-hint">
+                  AM {fmtNum(activeDirection.windows.am_peak.median_headway_minutes, "m")} · PM{" "}
+                  {fmtNum(activeDirection.windows.pm_peak.median_headway_minutes, "m")}
+                </span>
+                <DisclosureChevron />
+              </summary>
+              <div className="compare-grid">
+                {COMPARE_WINDOWS.map((cw) => {
+                  const m = activeDirection.windows[cw.key];
+                  const isActive = windowKey === cw.key;
                   return (
-                    <li key={`${entry.line}-${entry.direction_id}`} className="profile-line-row">
-                      <span className="profile-line-name">
-                        <span
-                          className="service-swatch"
-                          style={{ backgroundColor: lineMeta?.color ?? "#50616d" }}
-                        />
-                        <span>{lineMeta?.label ?? entry.line}</span>
-                        {(entry.short_turn_departures > 0 || entry.extended_departures > 0) && (
-                          <span className="profile-pattern-note">
-                            {entry.short_turn_departures > 0 ? `${entry.short_turn_departures} short` : ""}
-                            {entry.short_turn_departures > 0 && entry.extended_departures > 0 ? " · " : ""}
-                            {entry.extended_departures > 0 ? `${entry.extended_departures} ext` : ""}
-                          </span>
-                        )}
-                      </span>
-                      <span className="profile-line-stats">
-                        <strong>{fmtNum(m.median_headway_minutes, "m")}</strong>
-                        <span>{fmtNum(m.trips_per_hour, "/hr")}</span>
-                      </span>
-                    </li>
+                    <button
+                      key={cw.key}
+                      type="button"
+                      className={isActive ? "compare-cell is-active" : "compare-cell"}
+                      onClick={() => {
+                        setWindowKey(cw.key);
+                        setSelectedDeparture(null);
+                      }}
+                    >
+                      <span className="compare-label">{cw.label}</span>
+                      <strong>{fmtNum(m.median_headway_minutes, "m")}</strong>
+                      <span className="compare-rate">{fmtNum(m.trips_per_hour, "/hr")}</span>
+                    </button>
                   );
                 })}
-              </ul>
-            </div>
-          )}
+              </div>
+            </details>
+
+            {matchingLines.length > 0 && (
+              <details className="profile-disclosure">
+                <summary className="profile-disclosure-summary">
+                  <span>By line ({activeWindowLabel})</span>
+                  <span className="profile-disclosure-hint">
+                    {matchingLines.length} {matchingLines.length === 1 ? "line" : "lines"}
+                  </span>
+                  <DisclosureChevron />
+                </summary>
+                <ul className="profile-line-list">
+                  {matchingLines.map((entry) => {
+                    const m = entry.windows[windowKey];
+                    const lineMeta = lineById[entry.line as LineId];
+                    return (
+                      <li key={`${entry.line}-${entry.direction_id}`} className="profile-line-row">
+                        <span className="profile-line-name">
+                          <span
+                            className="service-swatch"
+                            style={{ backgroundColor: lineMeta?.color ?? "#50616d" }}
+                          />
+                          <span>{lineMeta?.label ?? entry.line}</span>
+                          {(entry.short_turn_departures > 0 || entry.extended_departures > 0) && (
+                            <span className="profile-pattern-note">
+                              {entry.short_turn_departures > 0 ? `${entry.short_turn_departures} short` : ""}
+                              {entry.short_turn_departures > 0 && entry.extended_departures > 0 ? " · " : ""}
+                              {entry.extended_departures > 0 ? `${entry.extended_departures} ext` : ""}
+                            </span>
+                          )}
+                        </span>
+                        <span className="profile-line-stats">
+                          <strong>{fmtNum(m.median_headway_minutes, "m")}</strong>
+                          <span>{fmtNum(m.trips_per_hour, "/hr")}</span>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+            )}
+          </div>
         </div>
       )}
 

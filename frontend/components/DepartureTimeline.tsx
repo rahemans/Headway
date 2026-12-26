@@ -34,8 +34,10 @@ export function formatServiceClock(seconds: number, includePeriod = true): strin
 }
 
 function tickColor(lineId: string): string {
-  if (lineId === "SILVER") return "#7e8a94";
-  return lineById[lineId as LineId]?.color ?? "#233744";
+  if (lineId === "SILVER") return "var(--silver-tick)";
+  if (lineId === "TRE") return "var(--tre-tick)";
+  if (lineId === "GREEN") return "var(--green-tick)";
+  return lineById[lineId as LineId]?.color ?? "var(--accent-ink)";
 }
 
 function shortLineTag(lineId: string): string {
@@ -76,21 +78,20 @@ export default function DepartureTimeline({
   const span = Math.max(1, endSec - startSec);
   const trackOrder = lines.length > 0 ? lines : Array.from(new Set(visibleDepartures.map((d) => d.line)));
   const multiTrack = trackOrder.length > 1;
-  const labelWidth = multiTrack ? 28 : 0;
-  const chartWidth = 286 - labelWidth;
+  const svgWidth = 340;
+  const labelWidth = multiTrack ? 32 : 0;
   const padRight = 6;
-  const padLeft = labelWidth + 4;
-  const plotWidth = chartWidth - 10;
-  const trackHeight = multiTrack ? 13 : 20;
-  const trackGap = multiTrack ? 4 : 0;
+  const padLeft = labelWidth + (multiTrack ? 4 : 2);
+  const plotWidth = svgWidth - padLeft - padRight;
+  const trackHeight = multiTrack ? 16 : 28;
+  const trackGap = multiTrack ? 5 : 0;
   const topPad = 4;
   const tracksHeight = trackOrder.length * trackHeight + Math.max(0, trackOrder.length - 1) * trackGap;
-  const axisY = topPad + tracksHeight + 3;
-  const svgHeight = axisY + 15;
-  const svgWidth = 286;
+  const axisY = topPad + tracksHeight + 6;
+  const svgHeight = axisY + 18;
 
   const xFor = (seconds: number) => padLeft + ((seconds - startSec) / span) * plotWidth;
-  const tickWidth = visibleDepartures.length > 120 ? 1.2 : visibleDepartures.length > 60 ? 1.6 : 2.1;
+  const tickWidth = visibleDepartures.length > 120 ? 1.35 : visibleDepartures.length > 60 ? 1.75 : 2.3;
 
   const byLine = useMemo(() => {
     const map = new Map<string, ScheduledDeparturePoint[]>();
@@ -109,6 +110,13 @@ export default function DepartureTimeline({
 
   return (
     <div className="timeline-wrap">
+      <div className="timeline-header-row">
+        <span className="timeline-eyebrow">
+          {windowKey === "all_day" ? "24-hour departure rhythm" : "Window departure rhythm"}
+        </span>
+        <span className="timeline-count">{visibleDepartures.length} scheduled</span>
+      </div>
+
       <svg
         className="departure-timeline-svg"
         viewBox={`0 0 ${svgWidth} ${svgHeight}`}
@@ -116,7 +124,6 @@ export default function DepartureTimeline({
         aria-label={`Scheduled departure timeline showing ${visibleDepartures.length} departures`}
         onMouseLeave={() => onSelectDeparture(null)}
       >
-        {/* Subtle vertical hour guide lines */}
         {axisTicks.map((t) => {
           const x = xFor(t);
           return (
@@ -125,13 +132,12 @@ export default function DepartureTimeline({
               x1={x}
               x2={x}
               y1={topPad}
-              y2={axisY - 1}
+              y2={axisY - 2}
               className="timeline-grid-line"
             />
           );
         })}
 
-        {/* One crisp horizontal track per line */}
         {trackOrder.map((lineId, idx) => {
           const y = topPad + idx * (trackHeight + trackGap);
           const deps = byLine.get(lineId) ?? [];
@@ -140,11 +146,11 @@ export default function DepartureTimeline({
             <g key={lineId}>
               {multiTrack && (
                 <text
-                  x={labelWidth - 3}
+                  x={labelWidth - 4}
                   y={y + trackHeight / 2 + 3}
                   textAnchor="end"
                   className="timeline-track-label"
-                  fill={lineId === "SILVER" ? "#5a6670" : color}
+                  fill={lineId === "SILVER" ? "var(--silver-label)" : lineId === "TRE" ? "var(--tre-tick)" : lineId === "GREEN" ? "var(--green-tick)" : color}
                 >
                   {shortLineTag(lineId)}
                 </text>
@@ -154,7 +160,7 @@ export default function DepartureTimeline({
                 y={y}
                 width={plotWidth}
                 height={trackHeight}
-                rx={2}
+                rx={3}
                 className="timeline-track-bg"
               />
               {deps.map((dep, depIdx) => {
@@ -181,20 +187,30 @@ export default function DepartureTimeline({
                       {dep.pattern_type !== "standard" ? ` (${dep.pattern_type.replace("_", "-")})` : ""}
                     </title>
                     <rect
-                      x={x - Math.max(tickWidth, 3) / 2}
+                      x={x - Math.max(tickWidth, 3.6) / 2}
                       y={y - 1}
-                      width={Math.max(tickWidth, 3)}
+                      width={Math.max(tickWidth, 3.6)}
                       height={trackHeight + 2}
                       fill="transparent"
                     />
+                    {isSelected && (
+                      <rect
+                        x={x - Math.max(tickWidth, 2.4) / 2 - 1.2}
+                        y={y - 1.2}
+                        width={Math.max(tickWidth, 2.4) + 2.4}
+                        height={trackHeight + 2.4}
+                        rx={1.5}
+                        fill="#FEC006"
+                      />
+                    )}
                     <rect
-                      x={x - (isSelected ? Math.max(tickWidth, 2.2) : tickWidth) / 2}
-                      y={y + (isSelected ? 0 : 1)}
-                      width={isSelected ? Math.max(tickWidth, 2.2) : tickWidth}
-                      height={isSelected ? trackHeight : trackHeight - 2}
-                      rx={0.6}
+                      x={x - (isSelected ? Math.max(tickWidth, 2.4) : tickWidth) / 2}
+                      y={y + (isSelected ? 0 : 1.5)}
+                      width={isSelected ? Math.max(tickWidth, 2.4) : tickWidth}
+                      height={isSelected ? trackHeight : trackHeight - 3}
+                      rx={0.75}
                       fill={color}
-                      opacity={activeDeparture && !isSelected ? 0.42 : 0.96}
+                      opacity={activeDeparture && !isSelected ? 0.36 : 0.96}
                     />
                   </g>
                 );
@@ -203,7 +219,6 @@ export default function DepartureTimeline({
           );
         })}
 
-        {/* Axis baseline & labels */}
         <line
           x1={padLeft}
           x2={padLeft + plotWidth}
@@ -215,7 +230,7 @@ export default function DepartureTimeline({
           const x = Math.min(Math.max(xFor(t), padLeft), svgWidth - padRight);
           const anchor = i === 0 ? "start" : i === axisTicks.length - 1 ? "end" : "middle";
           return (
-            <text key={`lbl-${t}`} x={x} y={axisY + 11} textAnchor={anchor} className="timeline-axis-label">
+            <text key={`lbl-${t}`} x={x} y={axisY + 13} textAnchor={anchor} className="timeline-axis-label">
               {formatServiceClock(t, false)}
             </text>
           );
@@ -243,7 +258,7 @@ export default function DepartureTimeline({
           <span className="timeline-readout-hint">
             {visibleDepartures.length === 0
               ? "No scheduled departures in this window."
-              : `${visibleDepartures.length} scheduled · hover or tap a mark to inspect`}
+              : "Hover or tap a mark to inspect a departure"}
           </span>
         )}
       </div>

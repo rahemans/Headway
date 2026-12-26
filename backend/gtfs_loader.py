@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from functools import lru_cache
+import os
 from os import fstat
 from pathlib import Path
 from typing import NamedTuple
@@ -7,7 +8,12 @@ from zipfile import ZipFile
 
 import pandas as pd
 
-GTFS_PATH = Path(__file__).resolve().parent.parent / "dart_gtfs.zip"
+_env_gtfs_dir = os.environ.get("HEADWAY_GTFS_DIR", "").strip()
+GTFS_PATH = (
+    Path(_env_gtfs_dir).expanduser().resolve() / "dart_gtfs.zip"
+    if _env_gtfs_dir
+    else Path(__file__).resolve().parent.parent / "dart_gtfs.zip"
+)
 
 
 class FeedVersion(NamedTuple):

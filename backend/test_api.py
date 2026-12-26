@@ -170,6 +170,31 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.get("/health", headers={"Origin": "https://example.org"})
         self.assertNotIn("access-control-allow-origin", response.headers)
 
+    async def test_security_headers_and_input_bounds(self):
+        self.write_feed()
+        health = await self.client.get("/health")
+        self.assertEqual(health.headers.get("x-content-type-options"), "nosniff")
+        self.assertEqual(health.headers.get("x-frame-options"), "DENY")
+        self.assertEqual(health.headers.get("referrer-policy"), "no-referrer")
+
+        oversized = await self.client.get(f"/stations/{'A' * 65}/departures")
+        self.assertEqual(oversized.status_code, 422)
+
+        invalid_line = await self.client.get(
+            "/network/frequency",
+            params={"date": "2026-11-28", "line": "FAKE_LINE"},
+        )
+        self.assertEqual(invalid_line.status_code, 422)
+        self.assertEqual(invalid_line.json()["detail"]["code"], "invalid_line")
+
+        # Verify cache headers & invalid_line also apply to /stations/{id}/headways
+        invalid_station_line = await self.client.get(
+            "/stations/100/headways",
+            params={"date": "2026-11-28", "line": "FAKE_LINE"},
+        )
+        self.assertEqual(invalid_station_line.status_code, 422)
+        self.assertEqual(invalid_station_line.json()["detail"]["code"], "invalid_line")
+
 
 if __name__ == "__main__":
     unittest.main()
