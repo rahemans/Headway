@@ -376,10 +376,137 @@ class GtfsUpdaterTests(unittest.TestCase):
             "status": "error",
             "last_check": (now - timedelta(minutes=5)).isoformat().replace("+00:00", "Z"),
         }
-        self.assertEqual(
+        self.assertAlmostEqual(
             gtfs_updater.seconds_until_next_check(cfg, metadata=error_meta, now=now),
+            55 * 60,
+            delta=1.0,
+        )
+
+        old_error_meta = {
+            "status": "error",
+            "last_check": (now - timedelta(hours=2)).isoformat().replace("+00:00", "Z"),
+        }
+        self.assertEqual(
+            gtfs_updater.seconds_until_next_check(cfg, metadata=old_error_meta, now=now),
             0.0,
         )
+
+    def test_retry_interval_config_and_background_loop_transitions(self):
+        self.assertEqual(gtfs_updater.DEFAULT_RETRY_INTERVAL_SECONDS, 3600)
+        with patch.dict(os.environ, {}, clear=True):
+            cfg = gtfs_updater.load_config()
+            self.assertEqual(cfg.retry_interval_seconds, 3600)
+
+        with patch.dict(
+            os.environ,
+            {"HEADWAY_GTFS_RETRY_INTERVAL_SECONDS": "120"},
+            clear=True,
+        ):
+            cfg = gtfs_updater.load_config()
+            self.assertEqual(cfg.retry_interval_seconds, 120)
+
+        # Verify failed initial download uses retry_interval_seconds (NOT 30 days),
+        # and successful retry / unchanged return to update_interval_seconds (30 days).
+        test_cfg = gtfs_updater.GtfsUpdaterConfig(
+            source_url="https://example.test/gtfs.zip",
+            data_dir=self.tmp_dir,
+            update_interval_seconds=2592000,
+            retry_interval_seconds=3600,
+        )
+        self.assertEqual(gtfs_updater._delay_for_status(test_cfg, "error"), 3600.0)
+        self.assertEqual(gtfs_updater._delay_for_status(test_cfg, "skipped_locked"), 3600.0)
+        self.assertEqual(gtfs_updater._delay_for_status(test_cfg, "updated"), 2592000.0)
+        self.assertEqual(gtfs_updater._delay_for_status(test_cfg, "unchanged"), 2592000.0)
+
+        # Exercise the real background updater loop:
+        # 1) failed initial download -> schedules retry_interval_seconds
+        # 2) retry fails -> stays on retry_interval_seconds
+        # 3) retry succeeds -> switches to update_interval_seconds
+        # 4) unchanged check -> stays on update_interval_seconds
+        valid_payload = _build_gtfs_zip()
+        initial_res = gtfs_updater.ensure_local_feed(
+            test_cfg,
+            transport=httpx.MockTransport(lambda _req: httpx.Response(503)),
+        )
+        self.assertIsNotNone(initial_res)
+        self.assertEqual(initial_res.status, "error")
+
+        outcomes = iter([
+            httpx.Response(500),
+            httpx.Response(200, content=valid_payload),
+            httpx.Response(200, content=valid_payload),
+        ])
+        recorded_delays: list[float] = []
+        done = threading.Event()
+
+        class FakeStopEvent:
+            def __init__(self):
+                self._count = 0
+
+            def wait(self, timeout=None):
+                recorded_delays.append(float(timeout))
+                self._count += 1
+                if self._count <= 3:
+                    return False
+                done.set()
+                return True
+
+            def set(self):
+                done.set()
+
+        real_event_cls = threading.Event
+        call_count = 0
+
+        def event_factory():
+            nonlocal call_count
+            call_count += 1
+            return fake_event if call_count == 1 else real_event_cls()
+
+        fake_event = FakeStopEvent()
+        with patch.object(gtfs_updater.threading, "Event", side_effect=event_factory):
+            _ev, thread = gtfs_updater.start_background_updater(
+                test_cfg,
+                initial_status=initial_res.status,
+                transport=httpx.MockTransport(lambda _req: next(outcomes)),
+            )
+            self.assertIsNotNone(thread)
+            self.assertTrue(done.wait(timeout=3.0))
+            thread.join(timeout=3.0)
+
+        self.assertEqual(recorded_delays, [3600.0, 3600.0, 2592000.0, 2592000.0])
+        self.assertEqual(test_cfg.feed_path.read_bytes(), valid_payload)
+
+    def test_failed_update_preserves_existing_feed_and_retries_shortly(self):
+        valid_payload = _build_gtfs_zip(headsign="Working Feed", end_date="20270131")
+        test_cfg = gtfs_updater.GtfsUpdaterConfig(
+            source_url="https://example.test/gtfs.zip",
+            data_dir=self.tmp_dir,
+            update_interval_seconds=2592000,
+            retry_interval_seconds=3600,
+        )
+        ok = gtfs_updater.update_gtfs_feed(
+            test_cfg,
+            transport=httpx.MockTransport(
+                lambda _req: httpx.Response(
+                    200,
+                    content=valid_payload,
+                    headers={"ETag": '"v1"'},
+                )
+            ),
+        )
+        self.assertEqual(ok.status, "updated")
+        prev_sha = ok.metadata["sha256"]
+
+        fail = gtfs_updater.update_gtfs_feed(
+            test_cfg,
+            transport=httpx.MockTransport(lambda _req: httpx.Response(502)),
+        )
+        self.assertEqual(fail.status, "error")
+        self.assertEqual(test_cfg.feed_path.read_bytes(), valid_payload)
+        self.assertEqual(fail.metadata["sha256"], prev_sha)
+        self.assertEqual(fail.metadata["etag"], '"v1"')
+        self.assertEqual(fail.metadata["coverage_end"], "2027-01-31")
+        self.assertEqual(gtfs_updater._delay_for_status(test_cfg, fail.status), 3600.0)
 
     def test_coverage_boundaries_calendar_exceptions_and_february_unlock(self):
         import asyncio

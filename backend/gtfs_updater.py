@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_GTFS_URL = "https://www.dart.org/transitdata/latest/google_transit.zip"
 DEFAULT_GTFS_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_UPDATE_INTERVAL_SECONDS = 30 * 24 * 3600  # 2592000 seconds (30 days)
+DEFAULT_RETRY_INTERVAL_SECONDS = 3600  # 3600 seconds (1 hour)
 
 FEED_FILENAME = "dart_gtfs.zip"
 METADATA_FILENAME = "gtfs_metadata.json"
@@ -49,6 +50,7 @@ class GtfsUpdaterConfig:
     source_url: str
     data_dir: Path
     update_interval_seconds: int
+    retry_interval_seconds: int = DEFAULT_RETRY_INTERVAL_SECONDS
 
     @property
     def feed_path(self) -> Path:
@@ -99,10 +101,25 @@ def load_config() -> GtfsUpdaterConfig:
     else:
         interval = DEFAULT_UPDATE_INTERVAL_SECONDS
 
+    raw_retry = os.environ.get("HEADWAY_GTFS_RETRY_INTERVAL_SECONDS", "").strip()
+    if raw_retry:
+        try:
+            retry_interval = max(1, int(raw_retry))
+        except ValueError:
+            logger.warning(
+                "Invalid HEADWAY_GTFS_RETRY_INTERVAL_SECONDS=%r; using default %ds",
+                raw_retry,
+                DEFAULT_RETRY_INTERVAL_SECONDS,
+            )
+            retry_interval = DEFAULT_RETRY_INTERVAL_SECONDS
+    else:
+        retry_interval = DEFAULT_RETRY_INTERVAL_SECONDS
+
     return GtfsUpdaterConfig(
         source_url=source_url,
         data_dir=data_dir,
         update_interval_seconds=interval,
+        retry_interval_seconds=retry_interval,
     )
 
 
@@ -482,6 +499,14 @@ def _parse_iso_utc(raw: str | None) -> datetime | None:
     return parsed.astimezone(timezone.utc)
 
 
+def _delay_for_status(config: GtfsUpdaterConfig, status: str) -> float:
+    if status in {"updated", "unchanged", "ready"}:
+        return float(config.update_interval_seconds)
+    # On error or skipped_locked, retry after the shorter retry interval
+    # (capped at update_interval_seconds if the caller configured a shorter cycle).
+    return float(min(config.retry_interval_seconds, config.update_interval_seconds))
+
+
 def seconds_until_next_check(
     config: GtfsUpdaterConfig,
     *,
@@ -490,14 +515,18 @@ def seconds_until_next_check(
 ) -> float:
     """Return how long to wait before the next automatic GTFS check.
 
-    Prevents unnecessary repeated checks after backend restarts when a recent
-    successful check is already recorded in ``gtfs_metadata.json``.
+    - Uses ``update_interval_seconds`` after ``updated``/``unchanged``/``ready``
+      so restarts do not trigger redundant checks.
+    - Uses ``retry_interval_seconds`` after ``error`` so failed checks retry
+      promptly without hammering DART on rapid restart loops.
     """
     if config.update_interval_seconds <= 0:
         return float(config.update_interval_seconds)
     meta = metadata if metadata is not None else read_metadata(config)
-    if meta.get("status") not in {"updated", "unchanged", "ready"}:
+    status = str(meta.get("status") or "")
+    if status not in {"updated", "unchanged", "ready", "error"}:
         return 0.0
+    interval = _delay_for_status(config, status)
     last_ts = _parse_iso_utc(meta.get("last_check")) or _parse_iso_utc(meta.get("last_successful_download"))
     if last_ts is None:
         return 0.0
@@ -505,15 +534,17 @@ def seconds_until_next_check(
     elapsed = (current - last_ts).total_seconds()
     if elapsed < 0:
         # Clock skew guard: do not skip checks indefinitely if system clock moves backward.
-        return float(config.update_interval_seconds)
-    remaining = config.update_interval_seconds - elapsed
+        return interval
+    remaining = interval - elapsed
     return remaining if remaining > 0 else 0.0
 
 
 def start_background_updater(
     config: GtfsUpdaterConfig | None = None,
     *,
+    initial_status: str | None = None,
     skip_immediate_check: bool = False,
+    transport: httpx.BaseTransport | None = None,
 ) -> tuple[threading.Event, threading.Thread | None]:
     """Start a daemon thread that checks for GTFS updates on the configured interval."""
     cfg = config or load_config()
@@ -521,21 +552,23 @@ def start_background_updater(
     if cfg.update_interval_seconds <= 0:
         return stop_event, None
 
-    initial_delay = (
-        float(cfg.update_interval_seconds)
-        if skip_immediate_check
-        else seconds_until_next_check(cfg)
-    )
+    if initial_status is not None:
+        initial_delay = _delay_for_status(cfg, initial_status)
+    elif skip_immediate_check:
+        initial_delay = float(cfg.update_interval_seconds)
+    else:
+        initial_delay = seconds_until_next_check(cfg)
 
     def _loop() -> None:
         delay = initial_delay
         while not stop_event.wait(delay):
             try:
-                result = update_gtfs_feed(cfg)
+                result = update_gtfs_feed(cfg, transport=transport)
                 logger.info("Scheduled GTFS check: %s (%s)", result.status, result.message)
+                delay = _delay_for_status(cfg, result.status)
             except Exception:  # pragma: no cover - defensive guard for daemon thread
                 logger.exception("Unexpected error during scheduled GTFS update check.")
-            delay = float(cfg.update_interval_seconds)
+                delay = _delay_for_status(cfg, "error")
 
     thread = threading.Thread(target=_loop, name="headway-gtfs-updater", daemon=True)
     thread.start()

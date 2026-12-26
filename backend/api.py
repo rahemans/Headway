@@ -46,7 +46,7 @@ async def lifespan(_app: FastAPI):
                 logger.info("Initial GTFS check: %s (%s)", result.status, result.message)
             stop_event, thread = start_background_updater(
                 config,
-                skip_immediate_check=result is not None,
+                initial_status=result.status if result is not None else None,
             )
         except Exception:  # pragma: no cover - defensive startup guard
             logger.exception("GTFS auto-update initialization failed.")

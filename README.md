@@ -167,7 +167,7 @@ Headway uses DART’s official static GTFS feed (`http://www.dart.org/transitdat
 - **Avoids wasted downloads:** Uses streaming `GET` *(never `HEAD`, as DART returns `404` on `HEAD`)* with `If-None-Match` (`ETag`) and `If-Modified-Since` (`Last-Modified`) headers when provided, and falls back to **SHA-256** content hashing when HTTP validators are absent.
 - **Concurrency protection:** A non-blocking process lock prevents overlapping downloads.
 - **Safe atomic replacement:** Downloads stream to a temporary file (100 MiB safety cap) in the same directory, verify ZIP CRC integrity, required files (`routes.txt`, `trips.txt`, `stops.txt`, `stop_times.txt`, and `calendar.txt` or `calendar_dates.txt`), rail route/trip parseability, and valid coverage dates before atomically replacing `dart_gtfs.zip`.
-- **Failure handling:** If DART is unreachable, returns a non-200 response, or serves a corrupt/invalid archive, the previous working feed and its coverage metadata are preserved untouched and the error is recorded in `gtfs_metadata.json` (and surfaced safely via `GET /gtfs/status`).
+- **Failure handling:** If DART is unreachable, returns a non-200 response, or serves a corrupt/invalid archive, the previous working feed and its coverage metadata are preserved untouched, the error is recorded in `gtfs_metadata.json` (and surfaced safely via `GET /gtfs/status`), and the updater retries after `HEADWAY_GTFS_RETRY_INTERVAL_SECONDS` (default: **1 hour / `3600` seconds**) instead of waiting 30 days. Once a retry succeeds or confirms the feed is unchanged, it resumes the 30-day schedule.
 
 ### Dynamic service coverage
 
@@ -192,6 +192,7 @@ Downloaded GTFS files and updater metadata are excluded from Git via `.gitignore
 | `HEADWAY_GTFS_URL` | `https://www.dart.org/transitdata/latest/google_transit.zip` | Source URL for DART’s static GTFS ZIP feed (`http` or `https` only). |
 | `HEADWAY_GTFS_DIR` | Repository root | Directory where `dart_gtfs.zip` and `gtfs_metadata.json` are stored. |
 | `HEADWAY_GTFS_UPDATE_INTERVAL_SECONDS` | `2592000` (30 days) | Periodic update check interval in seconds (`0` disables background polling). |
+| `HEADWAY_GTFS_RETRY_INTERVAL_SECONDS` | `3600` (1 hour) | Retry delay in seconds after a failed download or validation check. |
 | `HEADWAY_DISABLE_AUTO_UPDATE` | *(unset)* | Set to `1` to skip startup download and background update checks. |
 | `VITE_API_BASE_URL` | `http://127.0.0.1:8000` | Backend API base URL consumed by the Vite frontend. |
 
