@@ -387,10 +387,31 @@ def _rail_topology(version):
         stop_times = read_gtfs_table(archive, "stop_times.txt", usecols=columns.__contains__)
         routes = read_gtfs_table(archive, "routes.txt", usecols={"route_id", "route_type"}.__contains__)
 
-    route_types = dict(zip(routes["route_id"].astype(str), routes["route_type"].astype(str)))
+    route_types = dict(zip(routes["route_id"].astype(str).tolist(), routes["route_type"].astype(str).tolist()))
+    trip_ids_all = trips["trip_id"].tolist()
+    trip_route_ids = trips["route_id"].tolist()
+    trip_route_names = trips["route_short_name"].tolist()
+    trip_service_ids = trips["service_id"].tolist()
+    trip_dir_ids = trips["direction_id"].astype(str).tolist()
+    trip_headsigns = trips["trip_headsign"].tolist()
+    trip_shape_ids = trips["shape_id"].tolist()
+
     line_route_types = {
-        str(row.route_short_name): route_types.get(str(row.route_id), "")
-        for row in trips.itertuples(index=False)
+        str(rname): route_types.get(str(rid), "")
+        for rid, rname in zip(trip_route_ids, trip_route_names)
+    }
+
+    trip_meta = {
+        tid: {
+            "service_id": sid,
+            "route_short_name": rname,
+            "direction_id": did,
+            "trip_headsign": hs,
+            "shape_id": str(sh) if isinstance(sh, str) and sh else "",
+        }
+        for tid, sid, rname, did, hs, sh in zip(
+            trip_ids_all, trip_service_ids, trip_route_names, trip_dir_ids, trip_headsigns, trip_shape_ids
+        )
     }
 
     rail_st = stop_times.loc[stop_times["trip_id"].isin(trip_meta)].copy()
@@ -400,10 +421,10 @@ def _rail_topology(version):
 
     # Determine canonical direction label per (route, direction_id) from headsigns.
     headsign_dirs: dict[tuple[str, str], Counter] = defaultdict(Counter)
-    for row in trips.itertuples(index=False):
-        label = _parse_direction_from_headsign(_clean_text(row.trip_headsign))
+    for rname, did, hs in zip(trip_route_names, trip_dir_ids, trip_headsigns):
+        label = _parse_direction_from_headsign(_clean_text(hs))
         if label:
-            headsign_dirs[(row.route_short_name, str(row.direction_id))][label] += 1
+            headsign_dirs[(rname, did)][label] += 1
     route_dir_labels = {
         key: counter.most_common(1)[0][0]
         for key, counter in headsign_dirs.items()
@@ -415,14 +436,14 @@ def _rail_topology(version):
     pattern_counts: dict[tuple[str, str], Counter] = defaultdict(Counter)
     for trip_id, count in trip_stop_counts.items():
         meta = trip_meta[trip_id]
-        key = (meta["route_short_name"], str(meta["direction_id"]))
+        key = (meta["route_short_name"], meta["direction_id"])
         pattern_counts[key][count] += 1
     modal_stop_count = {key: counter.most_common(1)[0][0] for key, counter in pattern_counts.items()}
 
     trip_pattern: dict[str, str] = {}
     for trip_id, count in trip_stop_counts.items():
         meta = trip_meta[trip_id]
-        modal = modal_stop_count[(meta["route_short_name"], str(meta["direction_id"]))]
+        modal = modal_stop_count[(meta["route_short_name"], meta["direction_id"])]
         if count < modal:
             trip_pattern[trip_id] = "short_turn"
         elif count > modal:
@@ -430,63 +451,83 @@ def _rail_topology(version):
         else:
             trip_pattern[trip_id] = "standard"
 
-    # Build adjacent station-to-station edges and trip movement vectors per station.
+    # Build adjacent station-to-station edges and trip movement vectors per station
+    # using plain Python lists (avoids pandas 3 StringArray scalar boxing overhead).
     mapped_st["next_station"] = mapped_st.groupby("trip_id")["station_id"].shift(-1)
     mapped_st["prev_station"] = mapped_st.groupby("trip_id")["station_id"].shift(1)
 
-    # Terminal stops (last stop of a trip) are arrivals, not boardable departures,
-    # even when DART leaves pickup_type empty on the final row.
-    terminal_trip_stops = set(
-        zip(
-            mapped_st.loc[mapped_st["next_station"].isna(), "trip_id"],
-            mapped_st.loc[mapped_st["next_station"].isna(), "stop_id"],
-        )
-    )
+    ms_trip = mapped_st["trip_id"].tolist()
+    ms_stop = mapped_st["stop_id"].tolist()
+    ms_station = mapped_st["station_id"].tolist()
+    ms_next = mapped_st["next_station"].tolist()
+    ms_prev = mapped_st["prev_station"].tolist()
+    ms_dep = mapped_st["departure_time"].tolist()
+    ms_pickup = mapped_st["pickup_type"].tolist() if "pickup_type" in mapped_st else [""] * len(ms_trip)
 
-    edges_df = mapped_st.dropna(subset=["next_station"]).copy()
-    edges_df = edges_df.loc[edges_df["station_id"] != edges_df["next_station"]].copy()
-    edges_df["departure_seconds"] = edges_df["departure_time"].map(
-        lambda v: gtfs_time_to_seconds(v) if pd.notna(v) and str(v).strip() else None
-    )
-    edges_df["service_id"] = edges_df["trip_id"].map(lambda t: trip_meta[t]["service_id"])
-    edges_df["route_short_name"] = edges_df["trip_id"].map(lambda t: trip_meta[t]["route_short_name"])
-    edges_df["direction_id"] = edges_df["trip_id"].map(lambda t: str(trip_meta[t]["direction_id"]))
-    edges_df["shape_id"] = edges_df["trip_id"].map(lambda t: str(trip_meta[t]["shape_id"] or ""))
+    # Parse unique departure time strings once.
+    dep_time_map = {
+        t: gtfs_time_to_seconds(t)
+        for t in {v for v in ms_dep if isinstance(v, str) and v.strip()}
+    }
 
-    # Track boardable vs non-boardable station visits for pass-through detection.
-    pickup_series = mapped_st["pickup_type"].fillna("") if "pickup_type" in mapped_st else pd.Series("", index=mapped_st.index)
-    is_boardable = mapped_st["departure_time"].notna() & (pickup_series != "1")
-    mapped_st["is_boardable"] = is_boardable
-    mapped_st["service_id"] = mapped_st["trip_id"].map(lambda t: trip_meta[t]["service_id"])
-
-    # Compute outgoing vector for each boardable departure to cluster physical track directions.
+    terminal_trip_stops: set[tuple[str, str]] = set()
+    edge_rows: list[tuple[str, str, str, str, int | None]] = []
+    pt_rows: list[tuple[str, str, str]] = []
+    pair_shape_counts: dict[tuple[str, str], Counter] = defaultdict(Counter)
+    edge_pairs: set[tuple[str, str]] = set()
     trip_station_vector: dict[tuple[str, str], tuple[tuple[float, float], str]] = {}
-    for row in mapped_st.itertuples(index=False):
-        st = catalog.get(row.station_id)
+    route_dir_vectors: dict[tuple[str, str], list[float]] = defaultdict(lambda: [0.0, 0.0])
+
+    # Single linear pass over plain Python values instead of 4 separate DataFrame passes.
+    for tid, stop_id, sid, nxt_raw, prv_raw, dep_raw, pickup_raw in zip(
+        ms_trip, ms_stop, ms_station, ms_next, ms_prev, ms_dep, ms_pickup
+    ):
+        meta = trip_meta[tid]
+        service_id = meta["service_id"]
+        route_name = meta["route_short_name"]
+        dir_id = meta["direction_id"]
+        shape_id = meta["shape_id"]
+
+        nxt = nxt_raw if isinstance(nxt_raw, str) else None
+        prv = prv_raw if isinstance(prv_raw, str) else None
+        dep_sec = dep_time_map.get(dep_raw) if isinstance(dep_raw, str) else None
+        pickup_str = pickup_raw if isinstance(pickup_raw, str) else ""
+
+        if nxt is None:
+            terminal_trip_stops.add((tid, stop_id))
+        elif nxt != sid:
+            pair = (sid, nxt) if sid < nxt else (nxt, sid)
+            edge_rows.append((sid, nxt, service_id, route_name, dep_sec))
+            edge_pairs.add(pair)
+            if shape_id:
+                pair_shape_counts[pair][shape_id] += 1
+
+        if dep_sec is None or pickup_str == "1":
+            pt_rows.append((sid, service_id, tid))
+
+        st = catalog.get(sid)
         if st is None:
             continue
-        nxt = row.next_station if pd.notna(row.next_station) else None
-        prv = row.prev_station if pd.notna(row.prev_station) else None
-        if nxt and nxt in catalog and nxt != row.station_id:
+        if nxt and nxt in catalog and nxt != sid:
             target = catalog[nxt]
             vec = _unit_vector(st.longitude, st.latitude, target.longitude, target.latitude)
             hint = nxt
-        elif prv and prv in catalog and prv != row.station_id:
+        elif prv and prv in catalog and prv != sid:
             origin = catalog[prv]
             vec = _unit_vector(origin.longitude, origin.latitude, st.longitude, st.latitude)
-            hint = row.station_id
+            hint = sid
         else:
             vec = (0.0, 0.0)
-            hint = row.station_id
-        trip_station_vector[(row.trip_id, row.station_id)] = (vec, hint)
+            hint = sid
+        trip_station_vector[(tid, sid)] = (vec, hint)
+
+        rkey = (route_name, dir_id)
+        if rkey not in route_dir_labels:
+            acc = route_dir_vectors[rkey]
+            acc[0] += vec[0]
+            acc[1] += vec[1]
 
     # Precompute undirected segment shapes using the most common shape_id traversing each pair.
-    pair_shape_counts: dict[tuple[str, str], Counter] = defaultdict(Counter)
-    for row in edges_df.itertuples(index=False):
-        pair = tuple(sorted((row.station_id, row.next_station)))
-        if row.shape_id:
-            pair_shape_counts[pair][row.shape_id] += 1
-
     shapes = _rail_shapes(version)
     segment_geometries: dict[tuple[str, str], list[list[float]]] = {}
     for pair in pair_shape_counts:
@@ -504,33 +545,21 @@ def _rail_topology(version):
             [round(b_coord[0], 6), round(b_coord[1], 6)],
         ]
 
-    # Also ensure every edge without a shape_id still has fallback geometry.
-    for a, b in set(zip(edges_df["station_id"], edges_df["next_station"])):
-        pair = tuple(sorted((a, b)))
-        if pair not in segment_geometries:
-            segment_geometries[pair] = [
-                [round(catalog[pair[0]].longitude, 6), round(catalog[pair[0]].latitude, 6)],
-                [round(catalog[pair[1]].longitude, 6), round(catalog[pair[1]].latitude, 6)],
+    for a, b in edge_pairs:
+        if (a, b) not in segment_geometries:
+            segment_geometries[(a, b)] = [
+                [round(catalog[a].longitude, 6), round(catalog[a].latitude, 6)],
+                [round(catalog[b].longitude, 6), round(catalog[b].latitude, 6)],
             ]
 
-    # Fill missing route_dir labels from modal vector if headsign lacked a compass token.
-    route_dir_vectors: dict[tuple[str, str], list[float]] = defaultdict(lambda: [0.0, 0.0])
-    for row in mapped_st.itertuples(index=False):
-        meta = trip_meta[row.trip_id]
-        key = (meta["route_short_name"], str(meta["direction_id"]))
-        if key in route_dir_labels:
-            continue
-        vec, _ = trip_station_vector.get((row.trip_id, row.station_id), ((0.0, 0.0), ""))
-        route_dir_vectors[key][0] += vec[0]
-        route_dir_vectors[key][1] += vec[1]
     for key, (dx, dy) in route_dir_vectors.items():
         route_dir_labels[key] = _compass_label(dx, dy)
 
     return {
         "route_dir_labels": route_dir_labels,
         "trip_pattern": trip_pattern,
-        "edges_df": edges_df,
-        "pass_through_df": mapped_st.loc[~mapped_st["is_boardable"], ["station_id", "service_id", "trip_id"]],
+        "edge_rows": edge_rows,
+        "pt_rows": pt_rows,
         "trip_station_vector": trip_station_vector,
         "segment_geometries": segment_geometries,
         "stop_to_station": stop_to_station,
@@ -636,6 +665,7 @@ def _cluster_station_directions(rows_df: pd.DataFrame, topology: dict, catalog: 
 def _representative_profiles(version) -> dict:
     coverage = get_feed_coverage(version)
     trips = _rail_trips(version)
+    trip_counts_by_service = trips["service_id"].value_counts().to_dict()
 
     groups: dict[str, dict[tuple[tuple[str, ...], int], list[date]]] = {
         "weekday": defaultdict(list),
@@ -646,7 +676,7 @@ def _representative_profiles(version) -> dict:
     current = coverage.start_date
     while current <= coverage.end_date:
         active = _active_services(version, current)
-        trip_count = int(trips["service_id"].isin(active).sum())
+        trip_count = sum(trip_counts_by_service.get(sid, 0) for sid in active)
         sig = (tuple(sorted(active)), trip_count)
         if current.weekday() < 5:
             groups["weekday"][sig].append(current)
@@ -680,24 +710,24 @@ def _station_metadata(version) -> dict[str, dict]:
 
     stop_to_station = topology["stop_to_station"]
     terminal_pairs = topology["terminal_trip_stops"]
-    mapped_deps = departures.copy()
-    mapped_deps["station_id"] = mapped_deps["stop_id"].map(stop_to_station)
-    mapped_deps = mapped_deps.dropna(subset=["station_id"])
-    not_terminal = [(t, s) not in terminal_pairs for t, s in zip(mapped_deps["trip_id"], mapped_deps["stop_id"])]
-    mapped_deps = mapped_deps.loc[not_terminal]
-    lines_by_station = (
-        mapped_deps.groupby("station_id")["route_short_name"]
-        .apply(lambda s: sorted(s.unique().tolist()))
-        .to_dict()
-        if not mapped_deps.empty else {}
-    )
-    pt_df = topology["pass_through_df"]
-    pt_counts = pt_df.groupby("station_id")["trip_id"].nunique().to_dict() if not pt_df.empty else {}
+    lines_sets: dict[str, set[str]] = defaultdict(set)
+    for tid, stop_id, rname in zip(
+        departures["trip_id"].tolist(),
+        departures["stop_id"].tolist(),
+        departures["route_short_name"].tolist(),
+    ):
+        sid = stop_to_station.get(stop_id)
+        if sid is not None and (tid, stop_id) not in terminal_pairs:
+            lines_sets[sid].add(rname)
+
+    pt_trips_by_station: dict[str, set[str]] = defaultdict(set)
+    for sid, _service_id, tid in topology["pt_rows"]:
+        pt_trips_by_station[sid].add(tid)
 
     station_meta = {}
     for sid in catalog:
-        active_lines = lines_by_station.get(sid, [])
-        pt_trips = int(pt_counts.get(sid, 0))
+        active_lines = sorted(lines_sets.get(sid, ()))
+        pt_trips = len(pt_trips_by_station.get(sid, ()))
         status = (
             "pass_through_only" if not active_lines and pt_trips > 0
             else "active" if active_lines
@@ -794,10 +824,11 @@ def get_station_headways(
     station = catalog[station_id]
 
     active = _active_services(version, target_date)
-    pt_df = topology["pass_through_df"]
-    pass_through_trips = int(
-        pt_df.loc[(pt_df["station_id"] == station_id) & (pt_df["service_id"].isin(active)), "trip_id"].nunique()
-    )
+    pass_through_trips = len({
+        tid
+        for sid, service_id, tid in topology["pt_rows"]
+        if sid == station_id and service_id in active
+    })
 
     day_df = _station_day_departures(version, target_date, line_filter)
     st_df = day_df.loc[day_df["station_id"] == station_id].copy() if not day_df.empty else day_df
@@ -928,26 +959,25 @@ def _headline_station_metrics(combined_by_direction: list[dict], window: TimeWin
     }
 
 
-def get_network_frequency(
-    service_date: date | None = None,
-    window_key: str = "all_day",
-    *,
-    line: str | None = None,
+@lru_cache(maxsize=24)
+def _cached_network_frequency(
+    version,
+    target_date: date,
+    window_key: str,
+    line_filter: str | None,
 ) -> dict:
-    """Return MapLibre-ready GeoJSON station and corridor-segment analytics."""
+    """Compute and cache MapLibre-ready GeoJSON station and corridor-segment analytics."""
     window = get_window(window_key)
-    version = get_feed_version()
-    target_date = _resolve_service_date(version, service_date)
-    line_filter = line.upper() if line else None
-
     catalog = station_catalog()
     topology = _rail_topology(version)
     active = _active_services(version, target_date)
 
     # 1. Build station GeoJSON features.
     day_df = _station_day_departures(version, target_date, line_filter)
-    pt_df = topology["pass_through_df"]
-    pt_counts = pt_df.loc[pt_df["service_id"].isin(active)].groupby("station_id")["trip_id"].nunique().to_dict()
+    pt_sets: dict[str, set[str]] = defaultdict(set)
+    for sid, service_id, tid in topology["pt_rows"]:
+        if service_id in active:
+            pt_sets[sid].add(tid)
 
     grouped_stations = {
         sid: grp for sid, grp in day_df.groupby("station_id", sort=False)
@@ -956,7 +986,7 @@ def get_network_frequency(
     station_features = []
     for sid, station in catalog.items():
         st_df = grouped_stations.get(sid)
-        pass_through_trips = int(pt_counts.get(sid, 0))
+        pass_through_trips = len(pt_sets.get(sid, ()))
         has_boardable = st_df is not None and not st_df.empty
         pass_through_only = not has_boardable and pass_through_trips > 0 and line_filter is None
         status = (
@@ -1014,37 +1044,36 @@ def get_network_frequency(
             },
         })
 
-    # 2. Build corridor-segment GeoJSON features (undirected pair with directional breakdown).
-    edges_df = topology["edges_df"]
-    day_edges = edges_df.loc[edges_df["service_id"].isin(active)].copy()
-    if line_filter:
-        day_edges = day_edges.loc[day_edges["route_short_name"] == line_filter].copy()
-
-    # Keep all edges belonging to this day/line in the window; also retain zero-trip edges
-    # for the full topology when viewing a sub-window on the same service day.
+    # 2. Build corridor-segment GeoJSON features from pre-extracted plain Python tuples.
     all_pairs: set[tuple[str, str]] = set()
-    window_edges_by_pair: dict[tuple[str, str], list] = defaultdict(list)
-    for row in day_edges.itertuples(index=False):
-        pair = tuple(sorted((row.station_id, row.next_station)))
+    window_edges_by_pair: dict[tuple[str, str], list[tuple[str, str, str, int | None]]] = defaultdict(list)
+    is_all_day = window.key == "all_day"
+    for src, dst, service_id, route_name, dep_sec in topology["edge_rows"]:
+        if service_id not in active:
+            continue
+        if line_filter and route_name != line_filter:
+            continue
+        pair = (src, dst) if src < dst else (dst, src)
         all_pairs.add(pair)
-        if pd.notna(row.departure_seconds) and window.contains(int(row.departure_seconds)):
-            window_edges_by_pair[pair].append(row)
-        elif pd.isna(row.departure_seconds) and window.key == "all_day":
-            window_edges_by_pair[pair].append(row)
+        if dep_sec is not None:
+            if window.contains(dep_sec):
+                window_edges_by_pair[pair].append((src, dst, route_name, dep_sec))
+        elif is_all_day:
+            window_edges_by_pair[pair].append((src, dst, route_name, None))
 
     # For all_day rate, use the network's active span or each segment's own span.
     segment_features = []
+    severity_rank = {"insufficient_data": 1, "none": 2, "moderate": 3, "high": 4, "severe": 5, "no_service": 6}
     for pair in sorted(all_pairs):
         a, b = pair
         rows = window_edges_by_pair.get(pair, [])
-        lines_counter = Counter(r.route_short_name for r in rows)
-        lines_here = sorted(lines_counter)
+        lines_counter: Counter = Counter()
         dir_groups: dict[tuple[str, str], list[int]] = defaultdict(list)
-        line_counts: dict[str, int] = defaultdict(int)
-        for r in rows:
-            line_counts[r.route_short_name] += 1
-            if pd.notna(r.departure_seconds):
-                dir_groups[(r.station_id, r.next_station)].append(int(r.departure_seconds))
+        for src, dst, route_name, dep_sec in rows:
+            lines_counter[route_name] += 1
+            if dep_sec is not None:
+                dir_groups[(src, dst)].append(dep_sec)
+        lines_here = sorted(lines_counter)
 
         # Compute directional metrics strictly per physical edge direction (a->b vs b->a).
         dir_summaries = {}
@@ -1081,7 +1110,6 @@ def get_network_frequency(
         else:
             trips_per_hour_total = None
 
-        severity_rank = {"insufficient_data": 1, "none": 2, "moderate": 3, "high": 4, "severe": 5, "no_service": 6}
         active_sevs = [d["gap_severity"] for d in dir_summaries.values() if d["departures"] > 0]
         gap_severity = max(active_sevs, key=lambda s: severity_rank.get(s, 0)) if active_sevs else "no_service"
 
@@ -1111,7 +1139,7 @@ def get_network_frequency(
                 "max_gap_minutes": max(dir_max_gaps) if dir_max_gaps else None,
                 "gap_ratio": max(dir_ratios) if dir_ratios else None,
                 "gap_severity": gap_severity,
-                "by_line": dict(sorted(line_counts.items())),
+                "by_line": dict(sorted(lines_counter.items())),
                 "by_direction": dir_summaries,
             },
         })
@@ -1142,3 +1170,17 @@ def get_network_frequency(
             "features": segment_features,
         },
     }
+
+
+def get_network_frequency(
+    service_date: date | None = None,
+    window_key: str = "all_day",
+    *,
+    line: str | None = None,
+) -> dict:
+    """Return MapLibre-ready GeoJSON station and corridor-segment analytics."""
+    get_window(window_key)
+    version = get_feed_version()
+    target_date = _resolve_service_date(version, service_date)
+    line_filter = line.upper() if line else None
+    return _cached_network_frequency(version, target_date, window_key, line_filter)

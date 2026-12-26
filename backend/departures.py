@@ -53,7 +53,10 @@ def _rail_stop_index(version):
     departures = stop_times.loc[boardable, ["stop_id", "trip_id", "departure_time"]].merge(
         trips, on="trip_id"
     )
-    departures["departure_seconds"] = departures["departure_time"].map(gtfs_time_to_seconds)
+    # Parse each unique GTFS time string once instead of splitting/casting every row.
+    unique_times = departures["departure_time"].dropna().unique()
+    time_map = {t: gtfs_time_to_seconds(t) for t in unique_times}
+    departures["departure_seconds"] = departures["departure_time"].map(time_map)
     rows_by_stop = departures.groupby("stop_id", sort=False).indices
     return departures, rows_by_stop
 

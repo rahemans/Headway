@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
   fetchStationHeadways,
@@ -99,7 +99,7 @@ function DisclosureChevron() {
   );
 }
 
-export default function StationServiceProfile({
+const StationServiceProfile = memo(function StationServiceProfile({
   stationId,
   meta,
   initialDate,
@@ -453,4 +453,6 @@ export default function StationServiceProfile({
       </footer>
     </div>
   );
-}
+});
+
+export default StationServiceProfile;

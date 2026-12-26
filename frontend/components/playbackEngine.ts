@@ -5,7 +5,7 @@ import type {
   PlaybackTrip,
   TimeWindowKey
 } from "./api";
-import { lineById } from "./railMap";
+import { lineById, lines } from "./railMap";
 import type { LineId } from "./railMap";
 
 export interface ActiveTrainProperties {
@@ -212,17 +212,22 @@ export function interpolateTripPosition(
   };
 }
 
+const CANONICAL_LINE_INDEX: Record<string, number> = Object.fromEntries(
+  lines.map((line, idx) => [line.id, idx])
+);
+const EMPTY_LINES: string[] = [];
+
 export function buildActiveTrains(
   data: NetworkPlaybackResponse | null,
   simSeconds: number,
   selectedLines: Set<string>
 ): { collection: ActiveTrainCollection; activeLines: string[] } {
   if (!data || !data.has_service || selectedLines.size === 0) {
-    return { collection: EMPTY_TRAINS, activeLines: [] };
+    return { collection: EMPTY_TRAINS, activeLines: EMPTY_LINES };
   }
 
   const features: ActiveTrainFeature[] = [];
-  const lineSet = new Set<string>();
+  let lineMask = 0;
   const { trips, shapes } = data;
 
   for (let i = 0; i < trips.length; i++) {
@@ -235,12 +240,18 @@ export function buildActiveTrains(
     const feature = interpolateTripPosition(trip, shapes[trip.shape_id], simSeconds);
     if (feature) {
       features.push(feature);
-      lineSet.add(trip.line);
+      const bit = CANONICAL_LINE_INDEX[trip.line];
+      if (bit !== undefined) lineMask |= 1 << bit;
     }
+  }
+
+  const activeLines: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if ((lineMask & (1 << i)) !== 0) activeLines.push(lines[i].id);
   }
 
   return {
     collection: { type: "FeatureCollection", features },
-    activeLines: Array.from(lineSet).sort()
+    activeLines
   };
 }

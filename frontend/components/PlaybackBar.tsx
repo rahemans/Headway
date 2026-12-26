@@ -6,7 +6,7 @@ import {
   PERIOD_JUMPS,
   PLAYBACK_SPEEDS
 } from "./playbackEngine";
-import { lineById, lines } from "./railMap";
+import { lineById } from "./railMap";
 import type { LineId } from "./railMap";
 
 interface PlaybackBarProps {
@@ -82,7 +82,9 @@ export default function PlaybackBar({
 }: PlaybackBarProps) {
   const clock = formatPlaybackClock(simSeconds);
   const period = getServicePeriod(simSeconds);
-  const orderedActiveLines = lines.filter((line) => activeLines.includes(line.id));
+  const orderedActiveLines = activeLines
+    .map((id) => lineById[id as LineId])
+    .filter((line): line is NonNullable<typeof line> => Boolean(line));
   const dateLabel = formatServiceDateLabel(serviceDate);
 
   const clampedSim = Math.min(Math.max(simSeconds, timeRange.start_seconds), timeRange.end_seconds);

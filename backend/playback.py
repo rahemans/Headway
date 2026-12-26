@@ -18,13 +18,6 @@ def _dist_meters(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
     return hypot((lon2 - lon1) * 111_320.0 * cos_lat, (lat2 - lat1) * 111_320.0)
 
 
-def _clean_text(value) -> str | None:
-    if pd.isna(value):
-        return None
-    text = str(value).strip()
-    return text or None
-
-
 @lru_cache(maxsize=1)
 def _playback_static_data(version):
     """Cache raw rail shapes, stop coords, and stop_times for playback slicing."""
@@ -111,8 +104,39 @@ def _playback_static_data(version):
                         "uses_gtfs_dist": use_gtfs_dist,
                     }
 
+    # Pre-index stop_times by trip_id as plain Python tuples once (avoids pandas
+    # StringArray scalar boxing during per-day playback slicing).
+    rst_trip = rst["trip_id"].tolist()
+    rst_stop = rst["stop_id"].tolist()
+    rst_arr = rst["arrival_time"].tolist()
+    rst_dep = rst["departure_time"].tolist()
+    rst_pickup = rst["pickup_type"].tolist() if "pickup_type" in rst else [""] * len(rst_trip)
+    rst_dist = rst["shape_dist_traveled"].tolist() if "shape_dist_traveled" in rst else [None] * len(rst_trip)
+
+    unique_times = {
+        v for v in (*rst_arr, *rst_dep) if isinstance(v, str) and v.strip()
+    }
+    time_map = {t: gtfs_time_to_seconds(t) for t in unique_times}
+
+    st_by_trip: dict[str, list[tuple[str, int | None, int | None, str, float | None]]] = defaultdict(list)
+    for tid, sid, arr_raw, dep_raw, pickup_raw, dist_raw in zip(
+        rst_trip, rst_stop, rst_arr, rst_dep, rst_pickup, rst_dist
+    ):
+        arr_s = time_map.get(arr_raw) if isinstance(arr_raw, str) else None
+        dep_s = time_map.get(dep_raw) if isinstance(dep_raw, str) else None
+        pickup = pickup_raw.strip() if isinstance(pickup_raw, str) else ""
+        dist_val: float | None = None
+        if isinstance(dist_raw, str):
+            ds = dist_raw.strip()
+            if ds:
+                try:
+                    dist_val = float(ds)
+                except ValueError:
+                    dist_val = None
+        st_by_trip[tid].append((sid, arr_s, dep_s, pickup, dist_val))
+
     return {
-        "stop_times": rst,
+        "st_by_trip": st_by_trip,
         "stop_coords": stop_coords,
         "shapes": shapes_map,
         "trip_pattern": topology["trip_pattern"],
@@ -171,17 +195,11 @@ def _build_playback_payload(version, target_date: date) -> dict:
         }
 
     static = _playback_static_data(version)
-    rst = static["stop_times"]
+    st_by_trip = static["st_by_trip"]
     stop_coords = static["stop_coords"]
     all_shapes = static["shapes"]
     trip_pattern = static["trip_pattern"]
     terminal_pairs = static["terminal_trip_stops"]
-
-    trip_ids = set(day_trips["trip_id"].tolist())
-    day_st = rst.loc[rst["trip_id"].isin(trip_ids)]
-    st_by_trip = defaultdict(list)
-    for row in day_st.itertuples(index=False):
-        st_by_trip[row.trip_id].append(row)
 
     used_shapes: dict[str, dict] = {}
     out_trips = []
@@ -189,43 +207,47 @@ def _build_playback_payload(version, target_date: date) -> dict:
     max_sec = None
     period_departures = {w.key: 0 for w in TIME_WINDOWS}
 
-    for trip in day_trips.itertuples(index=False):
-        rows = st_by_trip.get(trip.trip_id)
+    trip_zip = zip(
+        day_trips["trip_id"].tolist(),
+        day_trips["route_short_name"].tolist(),
+        day_trips["direction_id"].astype(str).tolist(),
+        day_trips["trip_headsign"].tolist(),
+        day_trips["shape_id"].tolist(),
+    )
+
+    for trip_id, route_name, dir_id, headsign_raw, shape_raw in trip_zip:
+        rows = st_by_trip.get(trip_id)
         if not rows or len(rows) < 2:
             continue
 
         # Resolve shape (prefer GTFS shape; fall back cleanly to straight stop polyline).
-        raw_shape_id = str(trip.shape_id) if pd.notna(trip.shape_id) and str(trip.shape_id) else ""
+        raw_shape_id = str(shape_raw) if isinstance(shape_raw, str) and shape_raw else ""
         shape_obj = all_shapes.get(raw_shape_id)
         uses_gtfs_dist = bool(shape_obj and shape_obj.get("uses_gtfs_dist"))
         shape_key = raw_shape_id
 
-        stop_ids = [str(r.stop_id) for r in rows]
         if shape_obj is None:
-            fb = _fallback_shape_from_stops(stop_ids, stop_coords)
+            fb = _fallback_shape_from_stops([r[0] for r in rows], stop_coords)
             if fb is None:
                 continue
-            shape_key = f"fallback_{trip.trip_id}"
+            shape_key = f"fallback_{trip_id}"
             shape_obj = fb
             uses_gtfs_dist = False
 
         stops_out = []
         valid = True
-        has_stop_dist = uses_gtfs_dist and all(
-            pd.notna(r.shape_dist_traveled) and str(r.shape_dist_traveled).strip() for r in rows
-        )
+        has_stop_dist = uses_gtfs_dist and all(r[4] is not None for r in rows)
+        is_fallback = shape_key.startswith("fallback_")
         prev_idx = 0
         prev_arr = -1
         prev_dist = -1.0
 
-        for r in rows:
-            arr_raw = _clean_text(r.arrival_time)
-            dep_raw = _clean_text(r.departure_time)
-            if not arr_raw and not dep_raw:
+        for sid, arr_s_opt, dep_s_opt, pickup, dist_opt in rows:
+            if arr_s_opt is None and dep_s_opt is None:
                 valid = False
                 break
-            arr_s = gtfs_time_to_seconds(arr_raw or dep_raw)
-            dep_s = gtfs_time_to_seconds(dep_raw or arr_raw)
+            arr_s = arr_s_opt if arr_s_opt is not None else dep_s_opt
+            dep_s = dep_s_opt if dep_s_opt is not None else arr_s_opt
             if dep_s < arr_s:
                 dep_s = arr_s
             if arr_s < prev_arr:
@@ -234,11 +256,11 @@ def _build_playback_payload(version, target_date: date) -> dict:
                 dep_s = arr_s
 
             if has_stop_dist:
-                dist = float(r.shape_dist_traveled)
-            elif shape_key.startswith("fallback_"):
+                dist = dist_opt
+            elif is_fallback:
                 dist = shape_obj["dists"][len(stops_out)] if len(stops_out) < len(shape_obj["dists"]) else shape_obj["dists"][-1]
             else:
-                pt = stop_coords.get(str(r.stop_id))
+                pt = stop_coords.get(sid)
                 if pt is None:
                     valid = False
                     break
@@ -251,11 +273,18 @@ def _build_playback_payload(version, target_date: date) -> dict:
             stops_out.append([arr_s, dep_s, round(dist, 1)])
 
             # Count boardable non-terminal departures per period for the activity HUD.
-            pickup = _clean_text(getattr(r, "pickup_type", None))
-            if pickup != "1" and (trip.trip_id, str(r.stop_id)) not in terminal_pairs:
-                for w in TIME_WINDOWS:
-                    if w.contains(dep_s):
-                        period_departures[w.key] += 1
+            if pickup != "1" and (trip_id, sid) not in terminal_pairs:
+                period_departures["all_day"] += 1
+                if 21600 <= dep_s < 32400:
+                    period_departures["am_peak"] += 1
+                elif 32400 <= dep_s < 54000:
+                    period_departures["midday"] += 1
+                elif 54000 <= dep_s < 68400:
+                    period_departures["pm_peak"] += 1
+                elif 68400 <= dep_s < 79200:
+                    period_departures["evening"] += 1
+                elif 79200 <= dep_s < 93600:
+                    period_departures["late_night"] += 1
 
         if not valid or len(stops_out) < 2 or stops_out[-1][2] <= stops_out[0][2]:
             continue
@@ -274,13 +303,14 @@ def _build_playback_payload(version, target_date: date) -> dict:
                 "dists": shape_obj["dists"],
             }
 
+        headsign_clean = headsign_raw.strip() if isinstance(headsign_raw, str) and headsign_raw.strip() else None
         out_trips.append({
-            "trip_id": str(trip.trip_id),
-            "line": str(trip.route_short_name),
-            "direction_id": str(trip.direction_id),
-            "headsign": _clean_text(trip.trip_headsign),
+            "trip_id": str(trip_id),
+            "line": str(route_name),
+            "direction_id": dir_id,
+            "headsign": headsign_clean,
             "shape_id": shape_key,
-            "pattern_type": trip_pattern.get(trip.trip_id, "standard"),
+            "pattern_type": trip_pattern.get(trip_id, "standard"),
             "start_seconds": start_s,
             "end_seconds": end_s,
             "stops": stops_out,

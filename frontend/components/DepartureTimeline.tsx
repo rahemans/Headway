@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import type { ScheduledDeparturePoint, TimeWindowKey } from "./api";
 import { lineById } from "./railMap";
 import type { LineId } from "./railMap";
@@ -48,7 +48,7 @@ function shortLineTag(lineId: string): string {
   return lineId;
 }
 
-export default function DepartureTimeline({
+const DepartureTimeline = memo(function DepartureTimeline({
   departures,
   lines,
   windowKey,
@@ -264,4 +264,6 @@ export default function DepartureTimeline({
       </div>
     </div>
   );
-}
+});
+
+export default DepartureTimeline;

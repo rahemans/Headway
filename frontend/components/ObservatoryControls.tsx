@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { DayType, FeedMeta, MapLens, TimeWindowKey } from "./api";
 
 interface ObservatoryControlsProps {
@@ -44,7 +45,7 @@ const WINDOW_ORDER: TimeWindowKey[] = [
   "all_day"
 ];
 
-export default function ObservatoryControls({
+const ObservatoryControls = memo(function ObservatoryControls({
   lens,
   meta,
   dayType,
@@ -166,4 +167,6 @@ export default function ObservatoryControls({
       )}
     </div>
   );
-}
+});
+
+export default ObservatoryControls;

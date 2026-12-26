@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { apiBase, OUT_OF_COVERAGE_MESSAGE } from "./api";
-import { lines } from "./railMap";
+import { lineById } from "./railMap";
+import type { LineId } from "./railMap";
 import { parseHeadsign } from "./transitLabels";
 
 const refreshInterval = 30_000;
@@ -63,7 +64,7 @@ async function fetchSchedule(stationId: string, signal: AbortSignal): Promise<Sc
   return { status: "ready", departures: payload.departures };
 }
 
-export default function StationDepartures({ stationId }: { stationId: string }) {
+const StationDepartures = memo(function StationDepartures({ stationId }: { stationId: string }) {
   const [schedule, setSchedule] = useState<Schedule>({ status: "loading" });
   const listRef = useRef<HTMLUListElement>(null);
   const [moreBelow, setMoreBelow] = useState(false);
@@ -143,7 +144,7 @@ export default function StationDepartures({ stationId }: { stationId: string }) 
         ) : (
           <ul className="departure-list" ref={listRef} aria-labelledby="scheduled-departures" tabIndex={0}>
             {schedule.departures.map((departure, index) => {
-              const line = lines.find(({ id }) => id === departure.route);
+              const line = departure.route ? lineById[departure.route as LineId] : undefined;
               const { destination, direction } = parseHeadsign(departure.destination, line?.id);
               const route = line?.label ?? departure.route ?? "Line unavailable";
               return (
@@ -171,4 +172,6 @@ export default function StationDepartures({ stationId }: { stationId: string }) 
       </footer>
     </section>
   );
-}
+});
+
+export default StationDepartures;

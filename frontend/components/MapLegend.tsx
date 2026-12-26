@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { MapLens } from "./api";
 import {
   COMPARE_BUCKETS,
@@ -11,7 +12,7 @@ import {
 } from "./railMap";
 import type { ThemeMode } from "./railMap";
 
-export default function MapLegend({
+const MapLegend = memo(function MapLegend({
   lens,
   raised,
   comparing,
@@ -172,4 +173,6 @@ export default function MapLegend({
       )}
     </aside>
   );
-}
+});
+
+export default MapLegend;

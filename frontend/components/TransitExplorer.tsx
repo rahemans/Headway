@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FeatureCollection } from "geojson";
 import { Map as LibreMap, NavigationControl, setWorkerUrl } from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
@@ -50,10 +50,9 @@ const mobileLayout = "(max-width: 720px)";
 
 setWorkerUrl(`${assetBase}maplibre/maplibre-gl-worker.mjs`);
 
-type IconName = "train" | "panel" | "search" | "close" | "reset" | "sun" | "moon";
+type IconName = "panel" | "search" | "close" | "reset" | "sun" | "moon";
 
 const iconPaths: Record<IconName, string> = {
-  train: "M7 17l-2 3m12-3 2 3M6 10h12M9 14h.01m5.99 0h.01M9 3h6a4 4 0 0 1 4 4v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V7a4 4 0 0 1 4-4Z",
   panel: "M4 5h16v14H4zM9 5v14",
   search: "m20 20-4-4m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
   close: "m6 6 12 12M18 6 6 18",
@@ -133,6 +132,9 @@ function StationLineDots({ station }: { station: Station }) {
   );
 }
 
+const EMPTY_COMPARE_MAP = new Map<string, CompareFields>();
+const DEFAULT_TIME_RANGE = { start_seconds: 4 * 3600, end_seconds: 26 * 3600 };
+
 const MASTHEAD_LENSES: { key: MapLens; label: string }[] = [
   { key: "lines", label: "Lines" },
   { key: "frequency", label: "Frequency" },
@@ -187,17 +189,22 @@ export default function TransitExplorer() {
 
   const lensRef = useRef<MapLens>(observatory.lens);
   const stationsRef = useRef<Station[]>([]);
+  const stationsByIdRef = useRef<Map<string, Station>>(new Map());
   const networkRef = useRef(observatory.networkData);
-  const stationCompareRef = useRef<Map<string, CompareFields>>(new Map());
-  const segmentCompareRef = useRef<Map<string, CompareFields>>(new Map());
+  const analyticsStationByIdRef = useRef<Map<string, NonNullable<typeof observatory.networkData>["stations"]["features"][number]>>(new Map());
+  const stationCompareRef = useRef<Map<string, CompareFields>>(EMPTY_COMPARE_MAP);
+  const segmentCompareRef = useRef<Map<string, CompareFields>>(EMPTY_COMPARE_MAP);
   const displayedSegmentsRef = useRef(EMPTY_SEGMENTS);
+  const displayedSegmentByIdRef = useRef<Map<string, (typeof EMPTY_SEGMENTS)["features"][number]>>(new Map());
   const metaRef = useRef(observatory.meta);
   const playbackDataRef = useRef<NetworkPlaybackResponse | null>(null);
   const playbackOpenRef = useRef(false);
   const playbackSpeedRef = useRef(2);
   const simSecondsRef = useRef(7 * 3600 + 30 * 60);
-  const selectedSetRef = useRef<Set<string>>(new Set(selected));
+  const selectedSet = useMemo(() => new Set<string>(selected), [selected]);
+  const selectedSetRef = useRef<Set<string>>(selectedSet);
   const trainFeaturesRef = useRef<Map<string, ActiveTrainProperties>>(new Map());
+  const lastActiveLinesKeyRef = useRef("");
   const playbackAbortRef = useRef<AbortController | null>(null);
   const themeRef = useRef<ThemeMode>(theme);
   const appliedStyleThemeRef = useRef<ThemeMode>(theme);
@@ -209,7 +216,18 @@ export default function TransitExplorer() {
   playbackDataRef.current = playbackData;
   playbackOpenRef.current = playbackOpen;
   playbackSpeedRef.current = playbackSpeed;
-  selectedSetRef.current = new Set(selected);
+  selectedSetRef.current = selectedSet;
+
+  const analyticsStationById = useMemo(() => {
+    const map = new Map<string, NonNullable<typeof observatory.networkData>["stations"]["features"][number]>();
+    if (observatory.networkData) {
+      for (const f of observatory.networkData.stations.features) {
+        map.set(f.properties.station_id, f);
+      }
+    }
+    return map;
+  }, [observatory.networkData]);
+  analyticsStationByIdRef.current = analyticsStationById;
 
   const comparedData = useMemo(() => {
     if (
@@ -232,10 +250,19 @@ export default function TransitExplorer() {
     observatory.weekdayBaseline
   ]);
 
-  stationCompareRef.current = comparedData?.stationCompareById ?? new Map();
-  segmentCompareRef.current = comparedData?.segmentCompareById ?? new Map();
-  displayedSegmentsRef.current =
-    comparedData?.segments ?? observatory.networkData?.segments ?? EMPTY_SEGMENTS;
+  const displayedSegments = comparedData?.segments ?? observatory.networkData?.segments ?? EMPTY_SEGMENTS;
+  const displayedSegmentById = useMemo(() => {
+    const map = new Map<string, (typeof EMPTY_SEGMENTS)["features"][number]>();
+    for (const f of displayedSegments.features) {
+      map.set(f.properties.segment_id, f);
+    }
+    return map;
+  }, [displayedSegments]);
+
+  stationCompareRef.current = comparedData?.stationCompareById ?? EMPTY_COMPARE_MAP;
+  segmentCompareRef.current = comparedData?.segmentCompareById ?? EMPTY_COMPARE_MAP;
+  displayedSegmentsRef.current = displayedSegments;
+  displayedSegmentByIdRef.current = displayedSegmentById;
 
   const isCompareReady = Boolean(comparedData);
 
@@ -270,7 +297,11 @@ export default function TransitExplorer() {
     if (syncHud) {
       setSimSeconds(seconds);
       setActiveTrainCount(result.collection.features.length);
-      setActiveTrainLines(result.activeLines);
+      const nextKey = result.activeLines.join(",");
+      if (nextKey !== lastActiveLinesKeyRef.current) {
+        lastActiveLinesKeyRef.current = nextKey;
+        setActiveTrainLines(result.activeLines);
+      }
     }
   }
 
@@ -411,17 +442,40 @@ export default function TransitExplorer() {
     renderTrainsAt(simSecondsRef.current, true);
   }, [playbackData, playbackOpen, selected]);
 
-  function handlePlaybackScrub(nextSeconds: number) {
+  const handlePlaybackScrub = useCallback((nextSeconds: number) => {
     simSecondsRef.current = nextSeconds;
     renderTrainsAt(nextSeconds, true);
-  }
+  }, []);
 
-  function handlePlaybackReset() {
+  const handlePlaybackReset = useCallback(() => {
     setPlaybackPlaying(false);
-    const start = playbackData?.time_range.start_seconds ?? 4 * 3600;
+    const start = playbackDataRef.current?.time_range.start_seconds ?? 4 * 3600;
     simSecondsRef.current = start;
     renderTrainsAt(start, true);
-  }
+  }, []);
+
+  const handlePlaybackTogglePlay = useCallback(() => {
+    setPlaybackPlaying((prev) => !prev);
+  }, []);
+
+  const handlePlaybackDayTypeChange = useCallback((next: Exclude<DayType, "custom">) => {
+    setPlaybackPlaying(false);
+    setPlaybackDayType(next);
+  }, []);
+
+  const handlePlaybackRetry = useCallback(() => {
+    observatory.retry();
+    setPlaybackRetry((n) => n + 1);
+  }, [observatory.retry]);
+
+  const handlePlaybackClose = useCallback(() => {
+    setPlaybackPlaying(false);
+    setPlaybackOpen(false);
+  }, []);
+
+  const handleDismissPinned = useCallback(() => {
+    setPinnedTarget(null);
+  }, []);
 
   function handleTogglePlayback() {
     setPlaybackOpen((open) => {
@@ -523,9 +577,7 @@ export default function TransitExplorer() {
 
     map.on("click", (event) => {
       const currentLens = lensRef.current;
-      const stationById = new Map(
-        stationsRef.current.map((station) => [station.properties.stop_id, station])
-      );
+      const stationById = stationsByIdRef.current;
 
       // Station hit targets always take priority over corridors underneath.
       const stationLayer = currentLens === "lines" ? "rail-station-targets" : "analytics-station-targets";
@@ -561,9 +613,7 @@ export default function TransitExplorer() {
           layers: ["analytics-segment-targets"]
         });
         const segId = segmentHits[0]?.properties?.segment_id as string | undefined;
-        const segFeature = segId
-          ? displayedSegmentsRef.current.features.find((f) => f.properties.segment_id === segId)
-          : undefined;
+        const segFeature = segId ? displayedSegmentByIdRef.current.get(segId) : undefined;
         if (segFeature) {
           setPinnedTarget({
             kind: "analytics-segment",
@@ -597,7 +647,7 @@ export default function TransitExplorer() {
             : [];
           if (hits.length > 0) {
             const stopId = hits[0].properties?.stop_id as string | undefined;
-            const st = stationsRef.current.find((s) => s.properties.stop_id === stopId);
+            const st = stopId ? stationsByIdRef.current.get(stopId) : undefined;
             if (st) {
               map.getCanvas().style.cursor = "pointer";
               setHoverTarget({
@@ -640,9 +690,7 @@ export default function TransitExplorer() {
           : [];
         if (stHits.length > 0) {
           const sid = stHits[0].properties?.station_id as string | undefined;
-          const stFeature = sid
-            ? networkRef.current?.stations.features.find((f) => f.properties.station_id === sid)
-            : undefined;
+          const stFeature = sid ? analyticsStationByIdRef.current.get(sid) : undefined;
           if (stFeature) {
             map.getCanvas().style.cursor = "pointer";
             map.setFilter("analytics-station-hover", ["==", ["get", "station_id"], sid!]);
@@ -663,9 +711,7 @@ export default function TransitExplorer() {
           : [];
         if (segHits.length > 0) {
           const segId = segHits[0].properties?.segment_id as string | undefined;
-          const segFeature = segId
-            ? displayedSegmentsRef.current.features.find((f) => f.properties.segment_id === segId)
-            : undefined;
+          const segFeature = segId ? displayedSegmentByIdRef.current.get(segId) : undefined;
           if (segFeature) {
             map.getCanvas().style.cursor = "pointer";
             map.setFilter("analytics-segment-hover", ["==", ["get", "segment_id"], segId!]);
@@ -761,6 +807,15 @@ export default function TransitExplorer() {
   }, [observatory.meta, railData]);
 
   stationsRef.current = enrichedStations?.features ?? [];
+  stationsByIdRef.current = useMemo(() => {
+    const map = new Map<string, Station>();
+    if (enrichedStations) {
+      for (const st of enrichedStations.features) {
+        map.set(st.properties.stop_id, st);
+      }
+    }
+    return map;
+  }, [enrichedStations]);
 
   // Keep the active station panel synchronized when GTFS metadata finishes loading.
   useEffect(() => {
@@ -828,7 +883,6 @@ export default function TransitExplorer() {
       return;
     }
 
-    const selectedSet = new Set<string>(selected);
     const filteredSegments = {
       type: "FeatureCollection" as const,
       features: segments.features.filter((f) =>
@@ -844,7 +898,7 @@ export default function TransitExplorer() {
       )
     };
     updateAnalyticsSources(map, filteredSegments, filteredAnalyticsStations);
-  }, [comparedData, layersReady, observatory.isDateOutOfCoverage, observatory.isNoLineSelection, observatory.isPartialLineSelection, observatory.lens, observatory.networkData, selected]);
+  }, [comparedData, layersReady, observatory.isDateOutOfCoverage, observatory.isNoLineSelection, observatory.isPartialLineSelection, observatory.lens, observatory.networkData, selectedSet]);
 
   const filteredStations = useMemo(() => (enrichedStations?.features ?? []).filter((station) => {
     if (station.geometry?.type !== "Point") return false;
@@ -885,7 +939,7 @@ export default function TransitExplorer() {
     }).sort((first, second) => first.properties.name.localeCompare(second.properties.name));
   }, [filteredStations, query]);
 
-  function chooseStation(station: Station) {
+  const chooseStation = useCallback((station: Station) => {
     setActiveStation(station);
     if (matchMedia(mobileLayout).matches) {
       setSidebarOpen(false);
@@ -895,7 +949,31 @@ export default function TransitExplorer() {
       center: station.geometry.coordinates as [number, number],
       zoom: 13
     });
-  }
+  }, []);
+
+  const activeStopId = activeStation?.properties.stop_id ?? null;
+
+  const stationListMarkup = useMemo(() => (
+    <ul className="station-list">
+      {visibleStations.map((station) => (
+        <li key={station.properties.stop_id}>
+          <button type="button" className="station-item"
+            aria-current={activeStopId === station.properties.stop_id || undefined}
+            onClick={() => chooseStation(station)}>
+            <span className="station-name">{formatTransitName(station.properties.name)}</span>
+            <StationLineDots station={station} />
+          </button>
+        </li>
+      ))}
+    </ul>
+  ), [activeStopId, chooseStation, visibleStations]);
+
+  const activeWindowLabel = useMemo(
+    () =>
+      observatory.meta?.time_windows.find((w) => w.key === observatory.windowKey)?.label ??
+      "AM Peak",
+    [observatory.meta, observatory.windowKey]
+  );
 
   function dismissStation() {
     setActiveStation(null);
@@ -1082,20 +1160,7 @@ export default function TransitExplorer() {
                   </button>
                 )}
               </div>
-              {visibleStations.length > 0 ? (
-                <ul className="station-list">
-                  {visibleStations.map((station) => (
-                    <li key={station.properties.stop_id}>
-                      <button type="button" className="station-item"
-                        aria-current={activeStation?.properties.stop_id === station.properties.stop_id || undefined}
-                        onClick={() => chooseStation(station)}>
-                        <span className="station-name">{formatTransitName(station.properties.name)}</span>
-                        <StationLineDots station={station} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
+              {visibleStations.length > 0 ? stationListMarkup : (
                 <p className="empty-state">
                   {dataError || (!railData ? "Loading stations…" :
                     selected.length === 0 ? "Select a rail line to see its stations." : "No stations match your search.")}
@@ -1152,19 +1217,11 @@ export default function TransitExplorer() {
               meta={observatory.meta}
               dayType={playbackDayType}
               serviceDate={playbackDate}
-              onDayTypeChange={(next) => {
-                setPlaybackPlaying(false);
-                setPlaybackDayType(next);
-              }}
+              onDayTypeChange={handlePlaybackDayTypeChange}
               simSeconds={simSeconds}
-              timeRange={
-                playbackData?.time_range ?? {
-                  start_seconds: 4 * 3600,
-                  end_seconds: 26 * 3600
-                }
-              }
+              timeRange={playbackData?.time_range ?? DEFAULT_TIME_RANGE}
               playing={playbackPlaying}
-              onTogglePlay={() => setPlaybackPlaying((prev) => !prev)}
+              onTogglePlay={handlePlaybackTogglePlay}
               onReset={handlePlaybackReset}
               onScrub={handlePlaybackScrub}
               speed={playbackSpeed}
@@ -1180,14 +1237,8 @@ export default function TransitExplorer() {
               outOfCoverage={playbackOutOfCoverage}
               loading={playbackLoading}
               error={playbackError}
-              onRetry={() => {
-                observatory.retry();
-                setPlaybackRetry((n) => n + 1);
-              }}
-              onClose={() => {
-                setPlaybackPlaying(false);
-                setPlaybackOpen(false);
-              }}
+              onRetry={handlePlaybackRetry}
+              onClose={handlePlaybackClose}
             />
           )}
 
@@ -1195,13 +1246,10 @@ export default function TransitExplorer() {
             <MapHoverCard
               target={(pinnedTarget ?? hoverTarget)!}
               lens={observatory.lens}
-              windowLabel={
-                observatory.meta?.time_windows.find((w) => w.key === observatory.windowKey)?.label ??
-                "AM Peak"
-              }
+              windowLabel={activeWindowLabel}
               isPartialLineSelection={observatory.isPartialLineSelection}
               pinned={Boolean(pinnedTarget)}
-              onDismiss={() => setPinnedTarget(null)}
+              onDismiss={handleDismissPinned}
             />
           )}
 
