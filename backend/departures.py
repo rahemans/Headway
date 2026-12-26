@@ -18,7 +18,11 @@ def _rail_trips(version):
 
     rail_routes = routes.loc[routes["route_type"].isin(["0", "1", "2"]),
                              ["route_id", "route_short_name"]]
-    return trips.merge(rail_routes, on="route_id")
+    merged = trips.merge(rail_routes, on="route_id")
+    for optional_col in ("direction_id", "shape_id"):
+        if optional_col not in merged:
+            merged[optional_col] = ""
+    return merged
 
 
 def get_rail_trips(service_date):
@@ -35,7 +39,9 @@ def gtfs_time_to_seconds(gtfs_time):
 
 @lru_cache(maxsize=1)
 def _rail_stop_index(version):
-    trips = _rail_trips(version)[["trip_id", "service_id", "route_short_name", "trip_headsign"]]
+    trips = _rail_trips(version)[
+        ["trip_id", "service_id", "route_short_name", "trip_headsign", "direction_id", "shape_id"]
+    ]
     columns = {"trip_id", "stop_id", "departure_time", "pickup_type"}
     with open_feed(version) as archive:
         stop_times = read_gtfs_table(archive, "stop_times.txt", usecols=columns.__contains__)

@@ -12,7 +12,7 @@ GTFS_PATH = Path(__file__).resolve().parent.parent / "dart_gtfs.zip"
 
 class FeedVersion(NamedTuple):
     path: Path
-    signature: tuple[int, int, int, int, int]
+    signature: tuple[int, int, int, int]
 
 
 class FeedChangedError(RuntimeError):
@@ -20,7 +20,8 @@ class FeedChangedError(RuntimeError):
 
 
 def _signature(stat):
-    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+    # Exclude st_ctime_ns: on Windows, Path.stat() and os.fstat() can disagree on it.
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
 
 
 def get_feed_version():
