@@ -187,10 +187,6 @@ npm --prefix frontend run build
 npm --prefix frontend audit
 ```
 
-## License
-
-No open-source license has been declared for this repository. All rights are reserved by the repository owner unless a license file is added.
-
 ---
 
 <sub>Independent project built with public DART GTFS schedule data. Not affiliated with or endorsed by Dallas Area Rapid Transit.</sub>
