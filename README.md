@@ -82,16 +82,7 @@ python -m pip install -r backend\requirements.txt
 python -m uvicorn api:app --app-dir backend --reload --reload-dir backend
 ```
 
-#### macOS
-
-```bash
-python3 -m venv backend/.venv
-source backend/.venv/bin/activate
-python -m pip install -r backend/requirements.txt
-python -m uvicorn api:app --app-dir backend --reload --reload-dir backend
-```
-
-#### Linux
+#### macOS / Linux
 
 ```bash
 python3 -m venv backend/.venv
