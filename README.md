@@ -17,7 +17,7 @@
 
 ## Explore the network
 
-Pan across 83 mapped stations and all six DART rail lines, including Red, Blue, Green, Orange, Silver, and Trinity Railway Express (TRE). You can search stations, filter individual lines, switch between light and dark themes, or step back from the default **Lines** map into two analytical views.
+Pan across 83 mapped stations and all six DART rail lines, including Red, Blue, Green, Orange, Silver, and Trinity Railway Express. You can search stations, filter individual lines, switch between light and dark themes, or step back from the default **Lines** map into two analytical views.
 
 **Frequency** maps scheduled trips per hour along each corridor and typical wait times at each station across weekdays, weekends, custom dates, and times of day. Toggle **vs. Weekday** on Saturday or Sunday to see where scheduled service drops, holds steady, or stops.
 
